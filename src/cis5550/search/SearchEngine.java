@@ -110,9 +110,50 @@ public class SearchEngine {
     public static void registerRoutes() {
         Server.get("/search", (req, res)->{
             String encodedQuery = req.queryParams("query");
+            // set up the value of starting row and end row
+            int defaultOffSet = 10;
+            String startRow = req.queryParams("start");
+            if (startRow == null)
+                startRow = "1";
+            String endRow = req.queryParams("end");
+            if (endRow == null)
+                endRow = String.valueOf(Integer.valueOf(startRow) + defaultOffSet - 1);
             String query = URLDecoder.decode(encodedQuery);
             String outputTable = getSearchResult(query);
-            return null;
+
+            // read in the number of search results
+            Row r;
+            r = client.getRow(outputTable, "0");
+            int numObs = Integer.valueOf(r.get("value"));
+
+            // adjust the value of start row and end row if they fall outside the normal range
+            if (Integer.valueOf(startRow) > numObs){
+                endRow = String.valueOf(numObs);
+                startRow = String.valueOf(numObs - defaultOffSet + 1);
+            }
+            if (Integer.valueOf(endRow) > numObs) {
+                endRow = String.valueOf(numObs);
+            }
+
+            StringBuffer buffer = new StringBuffer();
+            int defaultLen = 500;
+            int bufferLen = 5000;
+            for (int i = Integer.valueOf(startRow); i <= Integer.valueOf(endRow); i++) {
+                if (i > Integer.valueOf(startRow))
+                    buffer.append("\n");
+                String url = client.getRow(outputTable, String.valueOf(i)).get("value");
+                buffer.append(url + "\n");
+                String content = client.getRow("pt-crawl", Hasher.hash(url)).get("page").replace("\n", " ").replace("\r", " ");
+                buffer.append(content);
+                if (buffer.length() > 5000) {
+                    res.write(buffer.toString().getBytes());
+                }
+            }
+
+            if (!buffer.isEmpty())
+                res.write(buffer.toString().getBytes());
+
+            return "OK";
         });
     }
 
