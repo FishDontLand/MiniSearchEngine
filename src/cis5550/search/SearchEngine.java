@@ -7,6 +7,7 @@ import cis5550.tools.KeyEncoder;
 import cis5550.webserver.Server;
 
 import java.net.URLDecoder;
+import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.util.*;
 
@@ -144,6 +145,7 @@ public class SearchEngine {
                 String url = client.getRow(outputTable, String.valueOf(i)).get("value");
                 buffer.append(url + "\n");
                 String content = client.getRow("pt-crawl", Hasher.hash(url)).get("page").replace("\n", " ").replace("\r", " ");
+                content = URLEncoder.encode(content);
                 buffer.append(content);
                 if (buffer.length() > 5000) {
                     res.write(buffer.toString().getBytes());
