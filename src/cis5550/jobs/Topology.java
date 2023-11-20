@@ -1,0 +1,164 @@
+package cis5550.jobs;
+
+import cis5550.flame.FlameContext;
+import cis5550.flame.FlamePair;
+import cis5550.flame.FlamePairRDD;
+import cis5550.flame.FlameRDD;
+import cis5550.kvs.KVSClient;
+import cis5550.tools.Hasher;
+import cis5550.tools.URLParser;
+
+import java.util.LinkedList;
+import java.util.List;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+
+public class Topology {
+    public static List<String> getAllUrls(String content) {
+        Pattern pattern = Pattern.compile("<([aA].*?)>(.*?)</a>", Pattern.DOTALL);
+        Matcher matcher = pattern.matcher(content);
+        List<String> allLinks = new LinkedList<>();
+        while (matcher.find()) {
+            String tag = matcher.group(1);
+            String[] tagSplit = tag.split(" ");
+            for (String attribute : tagSplit) {
+                if (attribute.startsWith("href=") || attribute.startsWith("HREF=")) {
+                    int start = "href=".length() + 1;
+                    int end = attribute.length() - 1;
+                    if (start <= end) {
+                        String link = attribute.substring(start, end);
+                        allLinks.add(link);
+                    }
+                    break;
+                }
+            }
+        }
+        return allLinks;
+    }
+
+    public static String normalizeLink(String link, String baseURL) {
+        String[] normLinkComponents = URLParser.parseURL(link);
+        String[] baseComponents = URLParser.parseURL(baseURL);
+
+        // cut off string after #
+        if (link.contains("#")) {
+            int starIdx = link.indexOf("#");
+            if (starIdx == 0) {
+                link = "";
+            } else {
+                link = link.substring(0, starIdx);
+            }
+        }
+
+        // if it is a path on the current site
+        if (normLinkComponents[0] == null) {
+            String path = baseComponents[3];
+            String[] directories = path.split("/");
+
+            // if it is a relative link
+            if (!link.startsWith("/")) {
+                int parentDirLevel = directories.length - 2;
+                int relativeDirLevel = 0;
+                String[] relativeDirectories = link.split("/");
+                for (String dir : relativeDirectories) {
+                    if (dir.equals("..")) {
+                        relativeDirLevel++;
+                        parentDirLevel--;
+                    } else {
+                        break;
+                    }
+                }
+                StringBuffer buffer = new StringBuffer();
+                if (parentDirLevel  >= 0) {
+                    for (int i = 0; i <= parentDirLevel; i++) {
+                        buffer.append("/" + directories[i]);
+                    }
+                }
+                if (relativeDirLevel < relativeDirectories.length) {
+                    for (int i = relativeDirLevel; i < relativeDirectories.length; i++) {
+                        buffer.append("/" + relativeDirectories[i]);
+                    }
+                }
+                if (buffer.isEmpty()) {
+                    buffer.append("/");
+                }
+                normLinkComponents[3] = buffer.toString();
+            } else {
+                normLinkComponents[3] = link;
+            }
+        }
+
+        if (normLinkComponents[0] == null) {
+            normLinkComponents[0] = baseComponents[0] == null ? "https" : baseComponents[0];
+        }
+
+        // if domain name is missing, use the domain from base URL
+        if (normLinkComponents[1] == null) {
+            normLinkComponents[1] = baseComponents[1];
+        }
+
+        // add port if missing
+        if (normLinkComponents[2] == null) {
+            normLinkComponents[2] = normLinkComponents[0].equals("http") ? "80" : "443";
+        }
+
+        if (normLinkComponents[3] == null) {
+            normLinkComponents[3] = "/";
+        }
+
+        return normLinkComponents[0] + "://" + normLinkComponents[1] + ":" + normLinkComponents[2] + normLinkComponents[3];
+    }
+
+    public static void run(FlameContext ctx, String[] args) throws Exception {
+        FlameRDD rdd = ctx.fromTable("pt-crawl", r -> {
+            if (r.get("url") != null & r.get("page") != null) {
+                List<String> allUrls = getAllUrls(r.get("page"));
+                List<String> urls = new LinkedList<>();
+                for (String s : allUrls) {
+                    if (!s.isEmpty()) {
+                        String normLink = normalizeLink(s, r.get("url"));
+                        urls.add(Hasher.hash(normLink));
+                    }
+                }
+                return Hasher.hash(r.get("url")) + "," + String.join(",", urls);
+            }
+            else
+                return null;
+        });
+
+        FlamePairRDD reverseLink = rdd.flatMapToPair(r -> {
+            String[] urls = r.split(",");
+            List<FlamePair> output = new LinkedList<>();
+            for (int i = 1; i < urls.length; i++) {
+                output.add(new FlamePair(urls[i], urls[0]));
+            }
+            return output;
+        });
+
+        FlamePairRDD nodes = rdd.flatMapToPair(r -> {
+            List<FlamePair> output = new LinkedList<>();
+            int firstComma = r.indexOf(",");
+            String sourceURL = r.substring(0, firstComma);
+            output.add(new FlamePair(sourceURL, ""));
+            return output;
+        });
+
+        FlamePairRDD inClusterReverseLinks = nodes.join(reverseLink);
+
+        FlamePairRDD inClusterLinks = inClusterReverseLinks.flatMapToPair(r -> {
+            String destURL = r._1();
+            // the first letter is comma
+            String sourceURL = r._2().substring(1);
+            List<FlamePair> output = new LinkedList<>();
+            output.add(new FlamePair(sourceURL, destURL));
+            return output;
+        });
+
+
+        FlamePairRDD adjacencyList = inClusterLinks.foldByKey("", (agg, s) -> {
+            return agg + (agg.isEmpty() ? "" : ",") + s;
+        });
+
+        adjacencyList.saveAsTable("pt-adjacency");
+    }
+}
