@@ -35,7 +35,7 @@ public class SearchEngine {
 
         String queryWithoutPunc = query.replaceAll("[\\p{Punct}]", " ");
         String[] searchTerms = queryWithoutPunc.split(" ");
-
+        PorterStemmer stemmer = new PorterStemmer();
         Map<String, Double> l2Square = new HashMap<>();
         Map<String, Double> tfIdfBeforeNorm = new HashMap<>();
         Map<String, Integer> numSearchTerms = new HashMap<>();
@@ -44,7 +44,9 @@ public class SearchEngine {
         for (String s : searchTerms) {
             if (s.isEmpty())
                 continue;
-
+            stemmer.add(s.toCharArray(), s.length());
+            stemmer.stem();
+            s = stemmer.toString();
             // TODO: getting all the rows can be parallelized
             Row indexRow = client.getRow("pt-invertIndex", KeyEncoder.encode(s));
             String allInfo = indexRow.get("acc");

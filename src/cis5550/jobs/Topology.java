@@ -27,7 +27,6 @@ public class Topology {
         double timeElapsed = -1;
         Pattern hrefPattern = Pattern.compile("href=\"(.+?)\"");
         while (matcher.find() && counter < MAX_NUM_LINK) {
-            long start = System.currentTimeMillis();
             counter ++;
             String tag = matcher.group(1);
             Matcher hrefMatcher = hrefPattern.matcher(tag);
@@ -39,10 +38,8 @@ public class Topology {
                 if (normLink == null)
                     continue;
                 if (!normLink.equals(source))
-                    allLinks.add(link);
+                    allLinks.add(normLink);
             }
-            long end = System.currentTimeMillis();
-            timeElapsed = (double) (end - start) / 1000;
         }
         return allLinks;
     }

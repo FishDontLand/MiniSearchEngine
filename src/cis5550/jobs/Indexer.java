@@ -58,7 +58,7 @@ public class Indexer {
             KVSClient client = ctx.getKVS();
             String urlId = pair._1();
             String page = pair._2();
-            String pageRank = new String(client.get("pt-pageranks", urlId, "rank"));
+            String pageRank = new Strding(client.get("pt-pageranks", urlId, "rank"));
             // remove http tags
             // split words
             String[] allWords = page.split(" ");
