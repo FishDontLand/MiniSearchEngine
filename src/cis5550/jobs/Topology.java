@@ -6,36 +6,43 @@ import cis5550.flame.FlamePairRDD;
 import cis5550.flame.FlameRDD;
 import cis5550.kvs.KVSClient;
 import cis5550.tools.Hasher;
+import cis5550.tools.Logger;
 import cis5550.tools.URLParser;
 
+import java.util.HashSet;
 import java.util.LinkedList;
 import java.util.List;
+import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 public class Topology {
+    private static Logger logger = Logger.getLogger(Topology.class);
     private static int MAX_NUM_LINK = 100;
-    public static List<String> getAllUrls(String source, String content) {
-        Pattern pattern = Pattern.compile("<([aA].*?)>(.*?)</[aA]>", Pattern.DOTALL);
+    public static Set<String> getAllUrls(String source, String content) {
+        Pattern pattern = Pattern.compile("<[aA] (.*?)>", Pattern.DOTALL);
         Matcher matcher = pattern.matcher(content);
-        List<String> allLinks = new LinkedList<>();
+        Set<String> allLinks = new HashSet<>();
         int counter = 0;
+        double timeElapsed = -1;
+        Pattern hrefPattern = Pattern.compile("href=\"(.+?)\"");
         while (matcher.find() && counter < MAX_NUM_LINK) {
+            long start = System.currentTimeMillis();
             counter ++;
             String tag = matcher.group(1);
-            String[] tagSplit = tag.split(" ");
-            for (String attribute : tagSplit) {
-                if (attribute.startsWith("href=") || attribute.startsWith("HREF=")) {
-                    int start = "href=".length() + 1;
-                    int end = attribute.length() - 1;
-                    if (start <= end) {
-                        String link = attribute.substring(start, end);
-                        if (!source.equals(link))
-                            allLinks.add(link);
-                    }
-                    break;
-                }
+            Matcher hrefMatcher = hrefPattern.matcher(tag);
+            if (hrefMatcher.find()) {
+                String link = hrefMatcher.group(1);
+                if (link.isEmpty())
+                    continue;
+                String normLink = normalizeLink(link, source);
+                if (normLink == null)
+                    continue;
+                if (!normLink.equals(source))
+                    allLinks.add(link);
             }
+            long end = System.currentTimeMillis();
+            timeElapsed = (double) (end - start) / 1000;
         }
         return allLinks;
     }
@@ -110,6 +117,14 @@ public class Topology {
             normLinkComponents[3] = "/";
         }
 
+        if (!normLinkComponents[0].equals("http") && !normLinkComponents[0].equals("https"))
+            return null;
+
+        if (normLinkComponents[3].endsWith(".jpg") || normLinkComponents[3].endsWith(".jpeg")
+            || normLinkComponents[3].endsWith(".gif") || normLinkComponents[3].endsWith(".png")
+            || normLinkComponents[3].endsWith(".txt"))
+            return null;
+
         return normLinkComponents[0] + "://" + normLinkComponents[1] + ":" + normLinkComponents[2] + normLinkComponents[3];
     }
 
@@ -117,13 +132,15 @@ public class Topology {
         FlameRDD rdd = ctx.fromTable("pt-crawl", r -> {
             KVSClient client = ctx.getKVS();
             if (r.get("url") != null & r.get("page") != null) {
-                List<String> allUrls = getAllUrls(r.get("url"), r.get("page"));
+                logger.debug("working on " + r.get("url"));
+                logger.debug("hash code " + Hasher.hash(r.get("url")));
+                if (Hasher.hash(r.get("url")).equals("qmlmoarovsvclgtqbgmmmqlixajouauefsdqasym")) {
+                    System.out.println("triggered");
+                }
+                Set<String> allUrls = getAllUrls(r.get("url"), r.get("page"));
                 List<String> urls = new LinkedList<>();
-                for (String s : allUrls) {
-                    if (!s.isEmpty()) {
-                        String normLink = normalizeLink(s, r.get("url"));
-                        urls.add(Hasher.hash(normLink));
-                    }
+                for (String normLink : allUrls) {
+                    urls.add(Hasher.hash(normLink));
                 }
                 return Hasher.hash(r.get("url")) + "," + String.join(",", urls);
             }
