@@ -5,13 +5,10 @@ import cis5550.flame.FlamePair;
 import cis5550.flame.FlamePairRDD;
 import cis5550.flame.FlameRDD;
 import cis5550.kvs.KVSClient;
-import cis5550.kvs.Row;
-import cis5550.tools.Hasher;
-import cis5550.tools.URLParser;
+
 
 import java.util.*;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
+
 
 public class PageRank {
     public static void run(FlameContext ctx, String[] args) throws Exception{
@@ -21,7 +18,8 @@ public class PageRank {
             percentage = Double.valueOf(args[1]);
 
         FlameRDD allURLs = ctx.fromTable("pt-adjacency", r -> {
-            return r.key() + "," + r.get("acc");
+            // each word only corresponds to one list of urls, so the name has -0 at the end;
+            return r.key() + "," + r.get(r.key() + "-0");
         });
 
         FlamePairRDD state = allURLs.mapToPair(s->{
@@ -41,9 +39,12 @@ public class PageRank {
             output.add("1");
             return output;
         });
+
         String totalNum = counts.fold("0", (agg, value)->{
             return String.valueOf(Integer.valueOf(agg) + Integer.valueOf(value));
         });
+
+        ctx.getKVS().put("pt-summary", "pageNum", "value", totalNum);
 
         while (true) {
             // first iteration
@@ -56,10 +57,13 @@ public class PageRank {
                  separatorIdx = prevRankAndURLs.indexOf(",");
 //                     double prevRank = Double.valueOf(prevRankAndURLs.substring(0, separatorIdx));
                  String urls = prevRankAndURLs.substring(separatorIdx + 1);
-                 String[] urlArr = urls.split(",");
                  List<FlamePair> contributions = new LinkedList<>();
-                 for (String l : urlArr) {
-                     contributions.add(new FlamePair(l, String.valueOf(0.85 * curRank / urlArr.length)));
+                 if (!urls.isEmpty()) {
+                     String[] urlArr = urls.split(",");
+                     for (String l : urlArr) {
+                         double value = 0.85 * curRank / urlArr.length;
+                         contributions.add(new FlamePair(l, String.valueOf(value)));
+                     }
                  }
                  contributions.add(new FlamePair(hashedUrl, "0.0"));
                  return contributions;
@@ -72,6 +76,9 @@ public class PageRank {
 
             // step 6: update
             prevAndCurStates = state.join(newState);
+
+            state.destroy();
+
             state = prevAndCurStates.flatMapToPair(pair->{
                 String url = pair._1();
                 String values = pair._2();
@@ -87,8 +94,10 @@ public class PageRank {
                 return output;
             });
 
-            String convergeRanks = state.flatMap(pair -> {
-                String url = pair._1();
+            prevAndCurStates.destroy();
+
+
+            FlameRDD converged = state.flatMap(pair -> {
                 String ranksAndURLs = pair._2();
                 int firstCommaIdx = ranksAndURLs.indexOf(",");
                 int secondCommaIdx = ranksAndURLs.indexOf(",", firstCommaIdx + 1);
@@ -98,9 +107,13 @@ public class PageRank {
                 List<String> output = new LinkedList<>();
                 output.add(converge ? "1" : "0");
                 return output;
-            }).fold("0", (agg, value) -> {
+            });
+
+            String convergeRanks = converged.fold("0", (agg, value) -> {
                 return String.valueOf(Integer.valueOf(agg) + Integer.valueOf(value));
             });
+
+            converged.destroy();
 
             System.out.println("current iteration: " + iters);
             iters ++;
@@ -117,9 +130,10 @@ public class PageRank {
             String ranksAndURLs = pair._2();
             int firstCommaIdx = ranksAndURLs.indexOf(",");
             String rank = ranksAndURLs.substring(0, firstCommaIdx);
-            client.put("pt-pageranks", Hasher.hash(url), "rank", rank);
+            client.put("pt-pageranks", url, "rank", rank);
             List<FlamePair> output = new LinkedList<>();
             return output;
         });
+
     }
 }

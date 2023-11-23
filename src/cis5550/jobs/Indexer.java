@@ -7,87 +7,113 @@ import cis5550.kvs.Row;
 import cis5550.tools.Hasher;
 
 import java.util.*;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 public class Indexer {
+    private static String[] blackList = new String[] {"the", "of", "and", "in", "on", "to", "a", "is", "as", "by",
+    "s", "for"};
     public static void run(FlameContext ctx, String[] args) throws Exception  {
         // get page and url
         FlameRDD rdd = ctx.fromTable("pt-crawl", r -> {
-            if (r.get("url") != null & r.get("page") != null){
-                return r.get("url") + "," + r.get("page");
+            KVSClient client = ctx.getKVS();
+            String url = r.get("url");
+            String page = r.get("page");
+            if (url != null && page != null){
+                // remove useless sections
+                Pattern patternToRemove = Pattern.compile("<style.*?>.*?</style>|<script.*?>.*?</script>", Pattern.DOTALL);
+                String cleanPage = patternToRemove.matcher(page).replaceAll(" ");
+                // remove tags
+                cleanPage = Pattern.compile("<.*?>", Pattern.DOTALL).matcher(cleanPage).replaceAll(" ");
+                // remove punctuations and CRLF
+                cleanPage = Pattern.compile("[\r\n\t\\p{Punct}]").matcher(cleanPage).replaceAll(" ");
+                // remove extra space
+                cleanPage = Pattern.compile(" +").matcher(cleanPage).replaceAll(" ");
+                try {
+                    client.put("pt-testDocID", Hasher.hash(url), "value", url);
+                } catch (Exception e) {
+                    System.out.println("failed to write the docid for " + url);
+                }
+
+                return Hasher.hash(url) + "," + cleanPage;
             }
             else
                 return null;
         });
 
+        rdd.saveAsTable("pt-cleanCrawl");
+
         FlamePairRDD urlPageRdd = rdd.mapToPair(r -> {
             KVSClient client = ctx.getKVS();
             int firstCommaIdx = r.indexOf(",");
-            String url = r.substring(0, firstCommaIdx);
-            String docId = Hasher.hash(url);
-            client.put("docID", docId, "value", url);
+            String docId = r.substring(0, firstCommaIdx);
             return new FlamePair(docId, r.substring(firstCommaIdx + 1));
         });
 
+        Pattern wordPattern = Pattern.compile("[0-9a-zA-Z]+");
+
+        Set<String> blackListSet = new HashSet<String>(Arrays.asList(blackList));
         // step2
         FlamePairRDD wordURLRdd = urlPageRdd.flatMapToPair(pair -> {
             KVSClient client = ctx.getKVS();
             String urlId = pair._1();
             String page = pair._2();
+            String pageRank = new String(client.get("pt-pageranks", urlId, "rank"));
             // remove http tags
-            page = page.replaceAll("<.*?>", " ");
-
-            // remove punctuations & CR LF;
-            page = page.replaceAll("[\\p{Punct}\r\n]", " ");
-            // convert to lowercase
-            page = page.toLowerCase();
             // split words
             String[] allWords = page.split(" ");
             PorterStemmer stemmer = new PorterStemmer();
             Map<String, StringBuffer> wordMap = new HashMap<>();
-            Set<String> wordsSeen = new HashSet<>();
-            int counter = 0;
-            for (String word : allWords) {
-                if (word.isEmpty())
+            Map<String, Integer> wordCounter = new HashMap<>();
+            for (int i = 0; i < allWords.length; i++) {
+                String word = allWords[i];
+                if (word.length() > 40)
+                    continue;
+                if (blackListSet.contains(word))
                     continue;
 
-                // find the stemmed str
-                stemmer.add(word.toCharArray(), word.length());
-                stemmer.stem();
-                char[] buffer = stemmer.getResultBuffer();
-                int length = stemmer.getResultLength();
-                char[] stemmedChar = new char[length];
-                System.arraycopy(buffer, 0, stemmedChar, 0, length);
-                String stemmedStr = new String(stemmedChar);
+                Matcher matcher = wordPattern.matcher(word);
+                if (matcher.matches()) {
+                    word = word.toLowerCase();
 
-                if (!wordsSeen.contains(stemmedStr)) {
-                    wordsSeen.add(stemmedStr);
+                    // find the stemmed str
+                    stemmer.add(word.toCharArray(), word.length());
+                    stemmer.stem();
+                    String stemmedStr = new String(stemmer.toString());
+
+                    if (!wordMap.containsKey(stemmedStr)){
+                        wordMap.put(stemmedStr, new StringBuffer());
+                        wordMap.get(stemmedStr).append(String.valueOf(i));
+                        wordCounter.put(stemmedStr, 1);
+                    } else {
+                        wordMap.get(stemmedStr).append(" " + String.valueOf(i));
+                        wordCounter.put(stemmedStr, wordCounter.get(stemmedStr) + 1);
+                    }
                 }
 
-                if (!wordMap.containsKey(stemmedStr)){
-                    wordMap.put(stemmedStr, new StringBuffer());
-                    wordMap.get(stemmedStr).append(String.valueOf(counter + 1));
-                } else {
-                    wordMap.get(stemmedStr).append(" " + String.valueOf(counter + 1));
-                }
 
-                counter++;
             }
 
             // To be continued
             List<FlamePair> output = new LinkedList<>();
-            for (Map.Entry<String, StringBuffer> entry : wordMap.entrySet()){
-                String value = urlId + ":" + entry.getValue().toString();
-                output.add(new FlamePair(entry.getKey(), value));
+            for (String word : wordMap.keySet()){
+                Integer wordCount = wordCounter.get(word);
+                StringBuffer buffer = wordMap.get(word);
+                String value = "1:" + urlId + ":" + pageRank + ":" + wordCount + ":" + buffer.toString();
+                output.add(new FlamePair(word, value));
             }
             return output;
         });
 
         wordURLRdd = wordURLRdd.foldByKey("", (agg, s)->{
-            return agg + (agg.isEmpty() ? "" : ",") + s;
+            if (agg.isEmpty())
+                return s;
+            int colonIdx = agg.indexOf(":");
+            int accCount = Integer.valueOf(agg.substring(0, colonIdx));
+            String newAgg = (accCount + 1) + ":" + agg.substring(colonIdx + 1);
+            return newAgg + "," + s.substring(2);
         });
 
-        wordURLRdd.saveAsTable("pt-index");
-        KVSClient client = ctx.getKVS();
-        client.rename("docID", "pt-docID");
+        wordURLRdd.saveAsTable("pt-invertIndex");
     }
 }

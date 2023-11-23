@@ -14,11 +14,14 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 public class Topology {
-    public static List<String> getAllUrls(String content) {
-        Pattern pattern = Pattern.compile("<([aA].*?)>(.*?)</a>", Pattern.DOTALL);
+    private static int MAX_NUM_LINK = 100;
+    public static List<String> getAllUrls(String source, String content) {
+        Pattern pattern = Pattern.compile("<([aA].*?)>(.*?)</[aA]>", Pattern.DOTALL);
         Matcher matcher = pattern.matcher(content);
         List<String> allLinks = new LinkedList<>();
-        while (matcher.find()) {
+        int counter = 0;
+        while (matcher.find() && counter < MAX_NUM_LINK) {
+            counter ++;
             String tag = matcher.group(1);
             String[] tagSplit = tag.split(" ");
             for (String attribute : tagSplit) {
@@ -27,7 +30,8 @@ public class Topology {
                     int end = attribute.length() - 1;
                     if (start <= end) {
                         String link = attribute.substring(start, end);
-                        allLinks.add(link);
+                        if (!source.equals(link))
+                            allLinks.add(link);
                     }
                     break;
                 }
@@ -111,8 +115,9 @@ public class Topology {
 
     public static void run(FlameContext ctx, String[] args) throws Exception {
         FlameRDD rdd = ctx.fromTable("pt-crawl", r -> {
+            KVSClient client = ctx.getKVS();
             if (r.get("url") != null & r.get("page") != null) {
-                List<String> allUrls = getAllUrls(r.get("page"));
+                List<String> allUrls = getAllUrls(r.get("url"), r.get("page"));
                 List<String> urls = new LinkedList<>();
                 for (String s : allUrls) {
                     if (!s.isEmpty()) {
@@ -155,9 +160,21 @@ public class Topology {
         });
 
 
-        FlamePairRDD adjacencyList = inClusterLinks.foldByKey("", (agg, s) -> {
-            return agg + (agg.isEmpty() ? "" : ",") + s;
+        FlamePairRDD adjacencyCogroup = nodes.cogroup(inClusterLinks);
+
+        FlamePairRDD adjacencyList = adjacencyCogroup.flatMapToPair(r -> {
+            String concatValue = r._2();
+            int firstCommaIdx = concatValue.indexOf(",");
+            List<FlamePair> output = new LinkedList<>();
+            output.add(new FlamePair(r._1(), concatValue.substring(firstCommaIdx + 2, concatValue.length() - 1)));
+           return output;
         });
+
+        rdd.destroy();
+        reverseLink.destroy();
+        nodes.destroy();
+        inClusterLinks.destroy();
+        adjacencyCogroup.destroy();
 
         adjacencyList.saveAsTable("pt-adjacency");
     }

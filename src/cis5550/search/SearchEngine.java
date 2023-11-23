@@ -6,23 +6,29 @@ import cis5550.tools.Hasher;
 import cis5550.tools.KeyEncoder;
 import cis5550.webserver.Server;
 
+import java.io.IOException;
 import java.net.URLDecoder;
 import java.net.URLEncoder;
-import java.nio.charset.StandardCharsets;
 import java.util.*;
 
 public class SearchEngine {
+
+    private static int WINDOW_SIZE = 5;
+
+    private static int MAX_FREQ = 3;
     private static KVSClient client;
-    public static void main(String[] args) {
+
+    private static double corpusSize;
+    private static int MAX_CHARS = 20000;
+    public static void main(String[] args) throws IOException {
         int portNum = Integer.valueOf(args[0]);
         client = new KVSClient(args[1]);
-
+        corpusSize = Double.valueOf(new String(client.get("pt-summary", "pageNum", "value")));
         Server.port(portNum);
         registerRoutes();
     }
 
     private static String getSearchResult(String query) throws Exception{
-        int corpusSize = 9;
         String outputTableName = Hasher.hash(query);
         if (client.existsRow(outputTableName, "0"))
             return outputTableName;
@@ -30,53 +36,74 @@ public class SearchEngine {
         String queryWithoutPunc = query.replaceAll("[\\p{Punct}]", " ");
         String[] searchTerms = queryWithoutPunc.split(" ");
 
-        // summarize frequency of search terms in the query
-        Map<String, Integer> freqMap = new HashMap<>();
-        for (String s : searchTerms){
-            if (!s.isEmpty()) {
-                if (!freqMap.containsKey(s)) {
-                    freqMap.put(s, 0);
-                }
-                freqMap.put(s, freqMap.get(s) + 1);
+        Map<String, Double> l2Square = new HashMap<>();
+        Map<String, Double> tfIdfBeforeNorm = new HashMap<>();
+        Map<String, Integer> numSearchTerms = new HashMap<>();
+        Map<String, String> wordLocs = new HashMap<>();
+        Map<String, Double> allPageRanks = new HashMap<>();
+        for (String s : searchTerms) {
+            if (s.isEmpty())
+                continue;
+
+            // TODO: getting all the rows can be parallelized
+            Row indexRow = client.getRow("pt-invertIndex", KeyEncoder.encode(s));
+            String allInfo = indexRow.get("acc");
+            int firstColonIdx = allInfo.indexOf(":");
+            double documentFreq = Double.valueOf(allInfo.substring(0, firstColonIdx));
+            boolean truncated = false;
+            if (allInfo.length() > MAX_CHARS) {
+                allInfo = allInfo.substring(firstColonIdx + 1, MAX_CHARS);
+                truncated = true;
+            }  else {
+                allInfo = allInfo.substring(firstColonIdx + 1);
             }
-        }
 
-        // calculate idf
-        Map<String, Double> queryTfIdfMap = new HashMap<>();
-        Map<String, Map<String, Integer>> docFreqMap= new HashMap<>();
-        for (String s : freqMap.keySet()) {
-            if (!s.isEmpty()) {
-                Row indexRow = client.getRow("pt-index", KeyEncoder.encode(s));
-                String links = indexRow.get("acc");
-                String[] linkArr = links.split(",");
-                for (String l : linkArr) {
-                    int lastCommaIdx = l.lastIndexOf(":");
-                    String url = l.substring(0, lastCommaIdx);
-                    if (!docFreqMap.containsKey(url)) {
-                        docFreqMap.put(url, new HashMap<String, Integer>());
-                    }
-                    String[] wordLocs = l.substring(lastCommaIdx + 1).split(" ");
-                    docFreqMap.get(url).put(s, wordLocs.length);
+            String[] linkInfoArr = allInfo.split(",");
+            int endIdx = truncated ? linkInfoArr.length - 1 : linkInfoArr.length;
+            for (int i = 0; i < endIdx; i++) {
+                String linkAndAttributes = linkInfoArr[i];
+                String[] attributes = linkAndAttributes.split(":");
+                String linkId = attributes[0];
+                Double pageRank = Double.valueOf(attributes[1]);
+                double termFreq = Double.valueOf(attributes[2]);
+                String loc = attributes[3];
+                Double idf = Math.log(corpusSize / documentFreq);
+
+                if (!tfIdfBeforeNorm.containsKey(linkId)) {
+                    tfIdfBeforeNorm.put(linkId, 0.0);
+                    l2Square.put(linkId, 0.0);
+                    allPageRanks.put(linkId, pageRank);
+                    numSearchTerms.put(linkId, 0);
+                }
+                // update tfidf
+                Double currentTfIdf = tfIdfBeforeNorm.get(linkId);
+                currentTfIdf += termFreq * idf;
+                tfIdfBeforeNorm.put(linkId, currentTfIdf);
+
+                // update l2square
+                Double currentL2Square = l2Square.get(linkId);
+                currentL2Square += termFreq * termFreq;
+                tfIdfBeforeNorm.put(linkId, currentTfIdf);
+                l2Square.put(linkId, currentL2Square);
+
+                // no need to update pageranks
+                // update numSearch Terms
+                numSearchTerms.put(linkId, numSearchTerms.get(linkId) + 1);
+
+                // update wordLoc
+                if (!wordLocs.containsKey(linkId)) {
+                    wordLocs.put(linkId, loc);
+                } else {
+                    wordLocs.put(linkId, wordLocs.get(linkId) + " " + loc);
                 }
 
-                double idf = Math.log(corpusSize / (double) linkArr.length);
-                queryTfIdfMap.put(s, idf * freqMap.get(s));
             }
-        }
 
-        // TODO: reuse the result table if it already exists!
+        }
         Map<String, Double> finalScore = new HashMap<>();
-        for (Map.Entry<String, Map<String, Integer>> entry : docFreqMap.entrySet()) {
-            int l2Norm = 0;
-            double tfidf = 0.0;
-            for (Map.Entry<String, Integer> termFreq : entry.getValue().entrySet()) {
-                l2Norm += termFreq.getValue() * termFreq.getValue();
-                tfidf += termFreq.getValue() * queryTfIdfMap.get(termFreq.getKey());
-            }
-            tfidf /= Math.sqrt(l2Norm);
-            String rowName = entry.getKey();
-            double pagerank = Double.valueOf(client.getRow("pt-pageranks", Hasher.hash(rowName)).get("rank"));
-            finalScore.put(entry.getKey(), tfidf * pagerank);
+        for (String linkId : tfIdfBeforeNorm.keySet()) {
+            double score = tfIdfBeforeNorm.get(linkId) / Math.sqrt(l2Square.get(linkId)) * allPageRanks.get(linkId) * numSearchTerms.get(linkId);
+            finalScore.put(linkId, score);
         }
 
         String[] allDocs = finalScore.keySet().toArray(new String[0]);
@@ -101,7 +128,7 @@ public class SearchEngine {
         client.putRow(outputTableName, r);
         for (String doc : allDocs) {
             r = new Row(String.valueOf(rank));
-            r.put("value", doc);
+            r.put("value", doc + "," + finalScore.get(doc) + "," + wordLocs.get(doc));
             client.putRow(outputTableName, r);
             rank ++;
         }
@@ -120,6 +147,7 @@ public class SearchEngine {
             if (endRow == null)
                 endRow = String.valueOf(Integer.valueOf(startRow) + defaultOffSet - 1);
             String query = URLDecoder.decode(encodedQuery);
+            Map<String, Double> score = new HashMap<>();
             String outputTable = getSearchResult(query);
 
             // read in the number of search results
@@ -137,16 +165,56 @@ public class SearchEngine {
             }
 
             StringBuffer buffer = new StringBuffer();
-            int defaultLen = 500;
-            int bufferLen = 5000;
             for (int i = Integer.valueOf(startRow); i <= Integer.valueOf(endRow); i++) {
                 if (i > Integer.valueOf(startRow))
                     buffer.append("\n");
-                String url = client.getRow(outputTable, String.valueOf(i)).get("value");
+                String[] urlRankAndWordLocs = client.getRow(outputTable, String.valueOf(i)).get("value").split(",");
+                String url = urlRankAndWordLocs[0];
+                String finalScore = urlRankAndWordLocs[1];
+                String[] wordLocs = urlRankAndWordLocs[2].split(" ");
                 buffer.append(url + "\n");
-                String content = client.getRow("pt-crawl", Hasher.hash(url)).get("page").replace("\n", " ").replace("\r", " ");
-                content = URLEncoder.encode(content);
-                buffer.append(content);
+                buffer.append(finalScore + "\n");
+                String value = client.getRow("pt-cleanCrawl", url).get("value");
+                int commaIdx = value.indexOf(",");
+                String[] words = value.substring(commaIdx + 1).split(" ");
+
+
+                int numSnapShots = MAX_FREQ;
+                if (numSnapShots > wordLocs.length) {
+                    numSnapShots = wordLocs.length;
+                }
+
+                boolean isFirstResult = true;
+                for (int j = 0; j < numSnapShots; j++) {
+                    if (!isFirstResult) {
+                        buffer.append("...");
+                        isFirstResult = false;
+                    }
+                    boolean isFirstWord = true;
+                    int loc = Integer.valueOf(wordLocs[j]);
+                    for (int k = WINDOW_SIZE; k > 0; k--) {
+                        if (loc - k >=0 ) {
+                            if (isFirstWord) {
+                                 buffer.append(words[loc - k]);
+                                 isFirstWord = false;
+                            } else {
+                                buffer.append(" " + words[loc - k]);
+                            }
+                        }
+                    }
+
+                    for (int k = 0; k < WINDOW_SIZE; k++) {
+                        if (loc + k < words.length) {
+                            if (isFirstWord) {
+                                buffer.append(words[loc + k]);
+                                isFirstWord = false;
+                            } else {
+                                buffer.append(" " + words[loc + k]);
+                            }
+                        }
+                    }
+                }
+
                 if (buffer.length() > 5000) {
                     res.write(buffer.toString().getBytes());
                 }
