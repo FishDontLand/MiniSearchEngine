@@ -8,7 +8,7 @@ import cis5550.webserver.Server;
 
 import java.io.IOException;
 import java.net.URLDecoder;
-import java.net.URLEncoder;
+import cis5550.external.PorterStemmer;
 import java.util.*;
 
 public class SearchEngine {
@@ -171,12 +171,13 @@ public class SearchEngine {
                 if (i > Integer.valueOf(startRow))
                     buffer.append("\n");
                 String[] urlRankAndWordLocs = client.getRow(outputTable, String.valueOf(i)).get("value").split(",");
-                String url = urlRankAndWordLocs[0];
+                String hashedURL = urlRankAndWordLocs[0];
                 String finalScore = urlRankAndWordLocs[1];
                 String[] wordLocs = urlRankAndWordLocs[2].split(" ");
-                buffer.append(url + "\n");
+                buffer.append(hashedURL + "\n");
+                buffer.append(new String(client.get("pt-docID", hashedURL, "acc")) + "\n");
                 buffer.append(finalScore + "\n");
-                String value = client.getRow("pt-cleanCrawl", url).get("value");
+                String value = client.getRow("pt-cleanCrawl", hashedURL).get("value");
                 int commaIdx = value.indexOf(",");
                 String[] words = value.substring(commaIdx + 1).split(" ");
 

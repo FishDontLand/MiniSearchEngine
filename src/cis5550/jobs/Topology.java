@@ -20,7 +20,7 @@ public class Topology {
     private static Logger logger = Logger.getLogger(Topology.class);
     private static int MAX_NUM_LINK = 100;
     public static Set<String> getAllUrls(String source, String content) {
-        Pattern pattern = Pattern.compile("<[aA] (.*?)>", Pattern.DOTALL);
+        Pattern pattern = Pattern.compile("<a .*?>", Pattern.DOTALL);
         Matcher matcher = pattern.matcher(content);
         Set<String> allLinks = new HashSet<>();
         int counter = 0;
@@ -28,7 +28,7 @@ public class Topology {
         Pattern hrefPattern = Pattern.compile("href=\"(.+?)\"");
         while (matcher.find() && counter < MAX_NUM_LINK) {
             counter ++;
-            String tag = matcher.group(1);
+            String tag = matcher.group(0);
             Matcher hrefMatcher = hrefPattern.matcher(tag);
             if (hrefMatcher.find()) {
                 String link = hrefMatcher.group(1);
@@ -131,9 +131,6 @@ public class Topology {
             if (r.get("url") != null & r.get("page") != null) {
                 logger.debug("working on " + r.get("url"));
                 logger.debug("hash code " + Hasher.hash(r.get("url")));
-                if (Hasher.hash(r.get("url")).equals("qmlmoarovsvclgtqbgmmmqlixajouauefsdqasym")) {
-                    System.out.println("triggered");
-                }
                 Set<String> allUrls = getAllUrls(r.get("url"), r.get("page"));
                 List<String> urls = new LinkedList<>();
                 for (String normLink : allUrls) {

@@ -16,7 +16,6 @@ public class Indexer {
     public static void run(FlameContext ctx, String[] args) throws Exception  {
         // get page and url
         FlameRDD rdd = ctx.fromTable("pt-crawl", r -> {
-            KVSClient client = ctx.getKVS();
             String url = r.get("url");
             String page = r.get("page");
             if (url != null && page != null){
@@ -29,12 +28,6 @@ public class Indexer {
                 cleanPage = Pattern.compile("[\r\n\t\\p{Punct}]").matcher(cleanPage).replaceAll(" ");
                 // remove extra space
                 cleanPage = Pattern.compile(" +").matcher(cleanPage).replaceAll(" ");
-                try {
-                    client.put("pt-testDocID", Hasher.hash(url), "value", url);
-                } catch (Exception e) {
-                    System.out.println("failed to write the docid for " + url);
-                }
-
                 return Hasher.hash(url) + "," + cleanPage;
             }
             else
@@ -44,13 +37,12 @@ public class Indexer {
         rdd.saveAsTable("pt-cleanCrawl");
 
         FlamePairRDD urlPageRdd = rdd.mapToPair(r -> {
-            KVSClient client = ctx.getKVS();
             int firstCommaIdx = r.indexOf(",");
             String docId = r.substring(0, firstCommaIdx);
             return new FlamePair(docId, r.substring(firstCommaIdx + 1));
         });
 
-        Pattern wordPattern = Pattern.compile("[0-9a-zA-Z]+");
+        Pattern wordPattern = Pattern.compile("[0-9a-z]+");
 
         Set<String> blackListSet = new HashSet<String>(Arrays.asList(blackList));
         // step2
@@ -58,7 +50,7 @@ public class Indexer {
             KVSClient client = ctx.getKVS();
             String urlId = pair._1();
             String page = pair._2();
-            String pageRank = new Strding(client.get("pt-pageranks", urlId, "rank"));
+            String pageRank = new String(client.get("pt-pageranks", urlId, "rank"));
             // remove http tags
             // split words
             String[] allWords = page.split(" ");
@@ -69,13 +61,14 @@ public class Indexer {
                 String word = allWords[i];
                 if (word.length() > 40)
                     continue;
+
+                word = word.toLowerCase();
+
                 if (blackListSet.contains(word))
                     continue;
 
                 Matcher matcher = wordPattern.matcher(word);
                 if (matcher.matches()) {
-                    word = word.toLowerCase();
-
                     // find the stemmed str
                     stemmer.add(word.toCharArray(), word.length());
                     stemmer.stem();
