@@ -1,23 +1,30 @@
 West-Coast readme file
 
 Run Search Engine:
-Step1: run a kvs coordinator and a kvs worker
-Step2: Copy paste the pt-crawl, pt-index, pt-pageranks tables from 23fa-CIS5550-West-Coast/data to the working directory
+Step1: run a kvs coordinator, kvs Worker, flame Coordinator, and flame Worker.
+
+Step2: Copy all the data under 23fa-CIS5550-West-Coast/data to the working directory
 of the kvs worker.
-If you choose to use your own tables, please make sure the pt-index table contains not only the links but also the word
-locations as described in HW9 EC.
+
 Step3: run 23fa-CIS5550-West-Coast/src/cis5550/search/SearchEngine. The app takes in 2 arguments, the first one is the
  port to run the app, and the second one is the address of the KVS coordinator
+
 Step4: Assume that the search engine is running on port 8010 on the local machine. In browser, type in
 localhost:8010/search?query=and+bad (please make sure the query is encrypted by the Java function URLEncoder.encode or
 any equivalent). The browser will receive a list or results separated by line breaker. The response body will look like
 the following:
 
+hashedlink1
 link1
+score1
 some content
+hashedlink2
 link2
+score2
 some content
+hashedlink3
 link3
+score3
 some content
 ...
 

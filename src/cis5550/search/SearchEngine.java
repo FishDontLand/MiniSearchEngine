@@ -13,16 +13,17 @@ import java.io.InputStream;
 import java.net.URLDecoder;
 import cis5550.external.PorterStemmer;
 import java.util.*;
+import java.util.concurrent.ConcurrentHashMap;
 
 public class SearchEngine {
+    private static int MAX_SEARCH_TERM = 10;
+    private static int WINDOW_SIZE = 15;
 
-    private static int WINDOW_SIZE = 5;
-
-    private static int MAX_FREQ = 3;
+    private static int MAX_SEARCH_RESUTTS = 200;
     private static KVSClient client;
 
     private static double corpusSize;
-    private static int MAX_CHARS = 20000;
+    private static int MAX_CHARS = 100000;
     public static void main(String[] args) throws IOException {
         int portNum = Integer.valueOf(args[0]);
         client = new KVSClient(args[1]);
@@ -40,76 +41,164 @@ public class SearchEngine {
         String queryWithoutPunc = query.replaceAll("[\\p{Punct}]", " ");
         String[] searchTerms = queryWithoutPunc.split(" ");
         PorterStemmer stemmer = new PorterStemmer();
+
         Map<String, Double> l2Square = new HashMap<>();
         Map<String, Double> tfIdfBeforeNorm = new HashMap<>();
         Map<String, Integer> numSearchTerms = new HashMap<>();
-        Map<String, String> wordLocs = new HashMap<>();
-        Map<String, Double> allPageRanks = new HashMap<>();
+        Map<String, Map<String, List<Integer>>> wordLocs = new HashMap<>();
+        ConcurrentHashMap<String, Double> allPageRanks = new ConcurrentHashMap<>();
+
+        // only search results based on the first 5 terms
+        int counter = 0;
+        List<Thread> threadList = new LinkedList<>();
+        List<String> validSearchTerms = new LinkedList<>();
         for (String s : searchTerms) {
             if (s.isEmpty())
                 continue;
+            counter ++;
+            if (counter == MAX_SEARCH_TERM)
+                break;
+
+            validSearchTerms.add(s);
+
             stemmer.add(s.toCharArray(), s.length());
             stemmer.stem();
             s = stemmer.toString();
-            // TODO: getting all the rows can be parallelized
-            Row indexRow = client.getRow("pt-invertIndex", KeyEncoder.encode(s));
-            String allInfo = indexRow.get("acc");
-            int firstColonIdx = allInfo.indexOf(":");
-            double documentFreq = Double.valueOf(allInfo.substring(0, firstColonIdx));
-            boolean truncated = false;
-            if (allInfo.length() > MAX_CHARS) {
-                allInfo = allInfo.substring(firstColonIdx + 1, MAX_CHARS);
-                truncated = true;
-            }  else {
-                allInfo = allInfo.substring(firstColonIdx + 1);
-            }
+            final String searchTerm = s;
+            Thread newThread = new Thread("search for word " + s) {
+                public void run(){
+                    // TODO: getting all the rows can be parallelized
+                    Row indexRow;
 
-            String[] linkInfoArr = allInfo.split(",");
-            int endIdx = truncated ? linkInfoArr.length - 1 : linkInfoArr.length;
-            for (int i = 0; i < endIdx; i++) {
-                String linkAndAttributes = linkInfoArr[i];
-                String[] attributes = linkAndAttributes.split(":");
-                String linkId = attributes[0];
-                Double pageRank = Double.valueOf(attributes[1]);
-                double termFreq = Double.valueOf(attributes[2]);
-                String loc = attributes[3];
-                Double idf = Math.log(corpusSize / documentFreq);
+                    try {
+                        indexRow = client.getRow("pt-invertIndex", searchTerm);
+                    } catch (Exception e) {
+                        System.out.println("failed to extract the word " + searchTerm);
+                        return;
+                    }
 
-                if (!tfIdfBeforeNorm.containsKey(linkId)) {
-                    tfIdfBeforeNorm.put(linkId, 0.0);
-                    l2Square.put(linkId, 0.0);
-                    allPageRanks.put(linkId, pageRank);
-                    numSearchTerms.put(linkId, 0);
+                    if (indexRow == null) {
+                        return;
+                    }
+                    String allInfo = indexRow.get("acc");
+
+                    int firstColonIdx = allInfo.indexOf(":");
+                    double documentFreq = Double.valueOf(allInfo.substring(0, firstColonIdx));
+                    boolean truncated = false;
+                    if (allInfo.length() > MAX_CHARS) {
+                        allInfo = allInfo.substring(firstColonIdx + 1, MAX_CHARS);
+                        truncated = true;
+                    }  else {
+                        allInfo = allInfo.substring(firstColonIdx + 1);
+                    }
+
+                    String[] linkInfoArr = allInfo.split(",");
+                    int endIdx = truncated ? linkInfoArr.length - 1 : linkInfoArr.length;
+
+                    for (int i = 0; i < endIdx; i++) {
+                        String linkAndAttributes = linkInfoArr[i];
+                        String[] attributes = linkAndAttributes.split(":");
+                        String linkId = attributes[0];
+                        Double pageRank = Double.valueOf(attributes[1]);
+                        double termFreq = Double.valueOf(attributes[2]);
+                        String[] locs = attributes[3].split(" ");
+
+                        Double idf = Math.log(corpusSize / documentFreq);
+
+                        allPageRanks.putIfAbsent(linkId, pageRank);
+                         synchronized(tfIdfBeforeNorm) {
+
+                             if (!tfIdfBeforeNorm.containsKey(linkId)) {
+                                 tfIdfBeforeNorm.put(linkId, termFreq * idf);
+                             } else {
+                                 // update tfidf
+                                 Double currentTfIdf = tfIdfBeforeNorm.get(linkId);
+                                 currentTfIdf += termFreq * idf;
+                                 tfIdfBeforeNorm.put(linkId, currentTfIdf);
+                             }
+                         }
+
+                         synchronized (l2Square) {
+                             if (!l2Square.containsKey(linkId)) {
+                                l2Square.put(linkId, termFreq * termFreq);
+                             } else {
+                                 // update l2square
+                                 Double currentL2Square = l2Square.get(linkId);
+                                 currentL2Square += termFreq * termFreq;
+                                 l2Square.put(linkId, currentL2Square);
+                             }
+                         }
+
+                         synchronized(numSearchTerms) {
+                            if (!numSearchTerms.containsKey(linkId)) {
+                                numSearchTerms.put(linkId, 1);
+                            } else {
+                                numSearchTerms.put(linkId, numSearchTerms.get(linkId) + 1);
+                            }
+                         }
+
+                         synchronized(wordLocs) {
+                             if (!wordLocs.containsKey(linkId)) {
+                                 wordLocs.put(linkId, new HashMap<>());
+                             }
+                             if (!wordLocs.get(linkId).containsKey(searchTerm)) {
+                                 wordLocs.get(linkId).put(searchTerm, new LinkedList<>());
+                             }
+                             List<Integer> termLocs = wordLocs.get(linkId).get(searchTerm);
+                             for (String l : locs)
+                                termLocs.add(Integer.valueOf(l));
+                         }
+                    }
                 }
-                // update tfidf
-                Double currentTfIdf = tfIdfBeforeNorm.get(linkId);
-                currentTfIdf += termFreq * idf;
-                tfIdfBeforeNorm.put(linkId, currentTfIdf);
+            };
 
-                // update l2square
-                Double currentL2Square = l2Square.get(linkId);
-                currentL2Square += termFreq * termFreq;
-                tfIdfBeforeNorm.put(linkId, currentTfIdf);
-                l2Square.put(linkId, currentL2Square);
-
-                // no need to update pageranks
-                // update numSearch Terms
-                numSearchTerms.put(linkId, numSearchTerms.get(linkId) + 1);
-
-                // update wordLoc
-                if (!wordLocs.containsKey(linkId)) {
-                    wordLocs.put(linkId, loc);
-                } else {
-                    wordLocs.put(linkId, wordLocs.get(linkId) + " " + loc);
-                }
-
-            }
-
+            threadList.add(newThread);
+            newThread.start();
         }
+        // wait for all the threads to finish
+        for (Thread t : threadList) {
+            t.join();
+        }
+
+        Map<String, Integer> locToDisplay = new HashMap<>();
+
         Map<String, Double> finalScore = new HashMap<>();
+        int scanWindowLen = validSearchTerms.size();
+
         for (String linkId : tfIdfBeforeNorm.keySet()) {
-            double score = tfIdfBeforeNorm.get(linkId) / Math.sqrt(l2Square.get(linkId)) * allPageRanks.get(linkId) * numSearchTerms.get(linkId);
+            Map<String, List<Integer>> wordLocMap = wordLocs.get(linkId);
+            Map<Integer, String> invWordLocMap = new HashMap<>();
+
+            for (Map.Entry<String, List<Integer>> e : wordLocMap.entrySet()) {
+                for (Integer loc : e.getValue()) {
+                    invWordLocMap.put(loc, e.getKey());
+                }
+            }
+
+            Integer bestLoc = null;
+            int bestScore = -1;
+            for (Integer loc : invWordLocMap.keySet()) {
+                int score = 0;
+                Set<String> matchTerms = new HashSet<>();
+                for (int i = -scanWindowLen + 1; i <= scanWindowLen - 1; i++) {
+                    if (invWordLocMap.containsKey(loc + i)) {
+                        String term = invWordLocMap.get(loc + i);
+                        if (!matchTerms.contains(term)) {
+                            matchTerms.add(term);
+                            score ++;
+                        }
+                    }
+                }
+                if (score > bestScore) {
+                    bestLoc = loc;
+                    bestScore = score;
+                }
+            }
+
+            double score = 8 * Math.log(1 + bestScore / validSearchTerms.size()) + Math.log(tfIdfBeforeNorm.get(linkId)) - 0.5 * Math.log(l2Square.get(linkId))
+                            + Math.log(allPageRanks.get(linkId)) + Math.log(numSearchTerms.get(linkId));
             finalScore.put(linkId, score);
+            locToDisplay.put(linkId, bestLoc);
         }
 
         String[] allDocs = finalScore.keySet().toArray(new String[0]);
@@ -128,14 +217,11 @@ public class SearchEngine {
 
 
         int rank = 1;
-        Row r;
-        r = new Row("0");
-        r.put("value", String.valueOf(allDocs.length));
-        client.putRow(outputTableName, r);
+        client.put(outputTableName, "0", "value", String.valueOf(allDocs.length));
         for (String doc : allDocs) {
-            r = new Row(String.valueOf(rank));
-            r.put("value", doc + "," + finalScore.get(doc) + "," + wordLocs.get(doc));
-            client.putRow(outputTableName, r);
+            if (rank == MAX_SEARCH_RESUTTS)
+                break;
+            client.put(outputTableName, String.valueOf(rank), "value", doc + "," + finalScore.get(doc) + "," + locToDisplay.get(doc));
             rank ++;
         }
         return outputTableName;
@@ -177,7 +263,7 @@ public class SearchEngine {
                 String[] urlRankAndWordLocs = client.getRow(outputTable, String.valueOf(i)).get("value").split(",");
                 String hashedURL = urlRankAndWordLocs[0];
                 String finalScore = urlRankAndWordLocs[1];
-                String[] wordLocs = urlRankAndWordLocs[2].split(" ");
+                int wordLoc = Integer.valueOf(urlRankAndWordLocs[2]);
                 buffer.append(hashedURL + "\n");
                 buffer.append(new String(client.get("pt-docID", hashedURL, "acc")) + "\n");
                 buffer.append(finalScore + "\n");
@@ -186,38 +272,25 @@ public class SearchEngine {
                 String[] words = value.substring(commaIdx + 1).split(" ");
 
 
-                int numSnapShots = MAX_FREQ;
-                if (numSnapShots > wordLocs.length) {
-                    numSnapShots = wordLocs.length;
-                }
-
-                boolean isFirstResult = true;
-                for (int j = 0; j < numSnapShots; j++) {
-                    if (!isFirstResult) {
-                        buffer.append("...");
-                        isFirstResult = false;
-                    }
-                    boolean isFirstWord = true;
-                    int loc = Integer.valueOf(wordLocs[j]);
-                    for (int k = WINDOW_SIZE; k > 0; k--) {
-                        if (loc - k >=0 ) {
-                            if (isFirstWord) {
-                                 buffer.append(words[loc - k]);
-                                 isFirstWord = false;
-                            } else {
-                                buffer.append(" " + words[loc - k]);
-                            }
+                boolean isFirstWord = true;
+                for (int k = WINDOW_SIZE; k > 0; k--) {
+                    if (wordLoc - k >=0 ) {
+                        if (isFirstWord) {
+                             buffer.append(words[wordLoc - k]);
+                             isFirstWord = false;
+                        } else {
+                            buffer.append(" " + words[wordLoc - k]);
                         }
                     }
+                }
 
-                    for (int k = 0; k < WINDOW_SIZE; k++) {
-                        if (loc + k < words.length) {
-                            if (isFirstWord) {
-                                buffer.append(words[loc + k]);
-                                isFirstWord = false;
-                            } else {
-                                buffer.append(" " + words[loc + k]);
-                            }
+                for (int k = 0; k < WINDOW_SIZE; k++) {
+                    if (wordLoc + k < words.length) {
+                        if (isFirstWord) {
+                            buffer.append(words[wordLoc + k]);
+                            isFirstWord = false;
+                        } else {
+                            buffer.append(" " + words[wordLoc + k]);
                         }
                     }
                 }

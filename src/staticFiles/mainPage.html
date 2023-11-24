@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>West-Coast Search</title>
+    <style>
+        body {
+            font-family: 'Arial', sans-serif;
+            background-color: #e6f7ff; /* Light blue background */
+            text-align: center;
+            padding-top: 100px;
+            margin: 0;
+            height: 100vh;
+            justify-content: center;
+            align-items: center;
+        }
+		
+        .search-container {
+            background: white;
+            padding: 40px;
+            border-radius: 15px;
+            box-shadow: 0 4px 8px rgba(0,0,0,0.1);
+            text-align: center; /* Center text and elements inside the container */
+        }
+
+
+        .search-box-container {
+            margin-top: 20px;
+        }
+
+        .search-box {
+            width: 60%;
+            height: 40px;
+            font-size: 16px;
+            padding: 10px;
+            border: 2px solid #33ccff; /* Bright blue border */
+            border-radius: 5px;
+            margin-bottom: 20px;
+        }
+
+        .search-button {
+            width: 120px;
+            height: 45px;
+            margin: 10px;
+            background-color: #33ccff; /* Bright blue */
+            color: white;
+            border: none;
+            border-radius: 5px;
+            cursor: pointer;
+            font-size: 16px;
+        }
+
+        .search-button:hover {
+            border: 1px solid #c6c6c6;
+            box-shadow: 0 1px 1px rgba(0,0,0,0.1);
+        }
+		
+		        /* Responsive design for smaller screens */
+        @media (max-width: 600px) {
+            .search-box {
+                width: 80%;
+            }
+            .search-container {
+                padding: 20px;
+            }
+        }
+
+
+		.logo {
+			font-size: 50px;
+			font-weight: bold;
+			color: transparent;
+			background-image: url('west-coast-background.png');
+			-webkit-background-clip: text;
+			background-clip: text;
+			text-align: center;
+			margin: 0 auto;
+			display: inline-block;
+			padding: 10px;
+		}
+
+    </style>
+</head>
+<body>
+    <div class="logo">West-Coast Search Engine</div>
+    <div class="search-box-container">
+        <!-- Start of form -->
+        <form action="http://localhost:8010/search" method="GET">
+            <input type="text" class="search-box" name="query">
+            <br>
+            <input type="submit" class="search-button" value="Search">
+        </form>
+        <!-- End of form -->
+    </div>
+</body>
+</html>
