@@ -18,15 +18,17 @@ import java.util.regex.Pattern;
 
 public class Topology {
     private static Logger logger = Logger.getLogger(Topology.class);
-    private static int MAX_NUM_LINK = 100;
-    public static Set<String> getAllUrls(String source, String content) {
+    private static int MAX_NUM_LINK = 200;
+    public static Set<String> getAllUrls(KVSClient client, String source, String content) {
         Pattern pattern = Pattern.compile("<a .*?>", Pattern.DOTALL);
         Matcher matcher = pattern.matcher(content);
+        String hashedSource = Hasher.hash(source);
         Set<String> allLinks = new HashSet<>();
+        Set<String> visitLinks = new HashSet<>();
+        visitLinks.add(hashedSource);
         int counter = 0;
         Pattern hrefPattern = Pattern.compile("href=\"(.+?)\"");
         while (matcher.find() && counter < MAX_NUM_LINK) {
-            counter ++;
             String tag = matcher.group(0);
             Matcher hrefMatcher = hrefPattern.matcher(tag);
             if (hrefMatcher.find()) {
@@ -36,8 +38,19 @@ public class Topology {
                 String normLink = normalizeLink(link, source);
                 if (normLink == null)
                     continue;
-                if (!normLink.equals(source))
-                    allLinks.add(normLink);
+                String hashedLink = Hasher.hash(normLink);
+                if (!visitLinks.contains(hashedLink)) {
+                    visitLinks.add(hashedLink);
+                    try {
+                        if (client.existsRow("docID", hashedLink)) {
+                            allLinks.add(hashedLink);
+                            counter++;
+                        }
+                    } catch (Exception e) {
+                        logger.info("failed to retrieve link information for " + hashedLink);
+                    }
+                }
+
             }
         }
         return allLinks;
@@ -125,67 +138,37 @@ public class Topology {
     }
 
     public static void run(FlameContext ctx, String[] args) throws Exception {
-        FlameRDD rdd = ctx.fromTable("pt-crawl", r -> {
-            KVSClient client = ctx.getKVS();
+
+        // first get docID
+        FlameRDD urlRDD = ctx.fromTable("pt-crawl", r -> {
             if (r.get("url") != null & r.get("page") != null) {
-                logger.debug("working on " + r.get("url"));
-                logger.debug("hash code " + Hasher.hash(r.get("url")));
-                Set<String> allUrls = getAllUrls(r.get("url"), r.get("page"));
-                List<String> urls = new LinkedList<>();
-                for (String normLink : allUrls) {
-                    urls.add(Hasher.hash(normLink));
-                }
-                return Hasher.hash(r.get("url")) + "," + String.join(",", urls);
+                return r.get("url");
             }
             else
                 return null;
         });
 
-        FlamePairRDD reverseLink = rdd.flatMapToPair(r -> {
-            String[] urls = r.split(",");
-            List<FlamePair> output = new LinkedList<>();
-            for (int i = 1; i < urls.length; i++) {
-                output.add(new FlamePair(urls[i], urls[0]));
+        FlamePairRDD docIDTable = urlRDD.mapToPair(r-> {
+            return new FlamePair(Hasher.hash(r), r);
+        }).foldByKey("", (arg, s) -> {
+            return arg.isEmpty() ? s : arg;
+        });
+
+        docIDTable.saveAsTable("docID");
+
+        FlameRDD adjacencyList = ctx.fromTable("pt-crawl", r -> {
+            if (r.get("url") != null & r.get("page") != null) {
+                KVSClient client = ctx.getKVS();
+                logger.debug("working on " + r.get("url"));
+                logger.debug("hash code " + Hasher.hash(r.get("url")));
+                Set<String> allUrls = getAllUrls(client, r.get("url"), r.get("page"));
+                return Hasher.hash(r.get("url")) + "," + String.join(",", allUrls);
             }
-            return output;
+            else
+                return null;
         });
 
-        FlamePairRDD nodes = rdd.flatMapToPair(r -> {
-            List<FlamePair> output = new LinkedList<>();
-            int firstComma = r.indexOf(",");
-            String sourceURL = r.substring(0, firstComma);
-            output.add(new FlamePair(sourceURL, ""));
-            return output;
-        });
-
-        FlamePairRDD inClusterReverseLinks = nodes.join(reverseLink);
-
-        FlamePairRDD inClusterLinks = inClusterReverseLinks.flatMapToPair(r -> {
-            String destURL = r._1();
-            // the first letter is comma
-            String sourceURL = r._2().substring(1);
-            List<FlamePair> output = new LinkedList<>();
-            output.add(new FlamePair(sourceURL, destURL));
-            return output;
-        });
-
-
-        FlamePairRDD adjacencyCogroup = nodes.cogroup(inClusterLinks);
-
-        FlamePairRDD adjacencyList = adjacencyCogroup.flatMapToPair(r -> {
-            String concatValue = r._2();
-            int firstCommaIdx = concatValue.indexOf(",");
-            List<FlamePair> output = new LinkedList<>();
-            output.add(new FlamePair(r._1(), concatValue.substring(firstCommaIdx + 2, concatValue.length() - 1)));
-           return output;
-        });
-
-        rdd.destroy();
-        reverseLink.destroy();
-        nodes.destroy();
-        inClusterLinks.destroy();
-        adjacencyCogroup.destroy();
-
+        docIDTable.saveAsTable("pt-docID");
         adjacencyList.saveAsTable("pt-adjacency");
     }
 }
