@@ -6,7 +6,10 @@ import cis5550.tools.Hasher;
 import cis5550.tools.KeyEncoder;
 import cis5550.webserver.Server;
 
+import java.io.File;
+import java.io.FileInputStream;
 import java.io.IOException;
+import java.io.InputStream;
 import java.net.URLDecoder;
 import cis5550.external.PorterStemmer;
 import java.util.*;
@@ -25,6 +28,7 @@ public class SearchEngine {
         client = new KVSClient(args[1]);
         corpusSize = Double.valueOf(new String(client.get("pt-summary", "pageNum", "value")));
         Server.port(portNum);
+        Server.staticFiles.location("staticFiles");
         registerRoutes();
     }
 
@@ -227,6 +231,13 @@ public class SearchEngine {
                 res.write(buffer.toString().getBytes());
 
             return "OK";
+        });
+
+        Server.get("/", (req, res)->{
+           InputStream stream = new FileInputStream(new File("staticFiles/mainPage.html"));
+           byte[] page = stream.readAllBytes();
+           res.write(page);
+           return "OK";
         });
     }
 

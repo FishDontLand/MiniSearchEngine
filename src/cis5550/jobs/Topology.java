@@ -24,7 +24,6 @@ public class Topology {
         Matcher matcher = pattern.matcher(content);
         Set<String> allLinks = new HashSet<>();
         int counter = 0;
-        double timeElapsed = -1;
         Pattern hrefPattern = Pattern.compile("href=\"(.+?)\"");
         while (matcher.find() && counter < MAX_NUM_LINK) {
             counter ++;

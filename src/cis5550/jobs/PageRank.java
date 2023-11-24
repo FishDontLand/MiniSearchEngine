@@ -7,10 +7,12 @@ import cis5550.flame.FlameRDD;
 import cis5550.kvs.KVSClient;
 
 
+import java.text.DecimalFormat;
 import java.util.*;
 
 
 public class PageRank {
+    private static final DecimalFormat df = new DecimalFormat("0.00");
     public static void run(FlameContext ctx, String[] args) throws Exception{
         double threshold = Double.valueOf(args[0]);
         double percentage = 1.0;
@@ -130,7 +132,7 @@ public class PageRank {
             String ranksAndURLs = pair._2();
             int firstCommaIdx = ranksAndURLs.indexOf(",");
             String rank = ranksAndURLs.substring(0, firstCommaIdx);
-            client.put("pt-pageranks", url, "rank", rank);
+            client.put("pt-pageranks", url, "rank", df.format(Double.valueOf(rank)));
             List<FlamePair> output = new LinkedList<>();
             return output;
         });

@@ -84,7 +84,6 @@ public class Indexer {
                     }
                 }
 
-
             }
 
             // To be continued
