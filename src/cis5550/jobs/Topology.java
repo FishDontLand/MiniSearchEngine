@@ -18,7 +18,7 @@ import java.util.regex.Pattern;
 
 public class Topology {
     private static Logger logger = Logger.getLogger(Topology.class);
-    private static int MAX_NUM_LINK = 200;
+    private static int MAX_NUM_LINK = 50;
     public static Set<String> getAllUrls(KVSClient client, String source, String content) {
         Pattern pattern = Pattern.compile("<a .*?>", Pattern.DOTALL);
         Matcher matcher = pattern.matcher(content);

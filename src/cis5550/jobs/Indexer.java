@@ -11,8 +11,13 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 public class Indexer {
-    private static String[] blackList = new String[] {"the", "of", "and", "in", "on", "to", "a", "is", "as", "by",
-    "s", "for"};
+    private static String[] blackList = new String[] {"a", "above", "after", "again", "against", "all",
+            "am", "an", "and", "any", "are", "as", "at", "b", "be", "because", "been", "before", "being", "below",
+            "between", "both", "but", "by", "c", "can", "cannot", "could", "did", "do", "does", "doing", "don", "down",
+            "during", "e", "each", "few", "for", "from", "further", "had", "has", "have", "he", "her", "here", "him",
+            "his", "how", "i", "if", "in", "into", "is", "it", "its", "itself", "let", "j", "me", "more", "most", "must",
+            "my", "myself", "no", "nor", "of", "off", "on", "only", "or", "other", "ought", "our", "ours", "ourselves",
+            "s", "the", "this", "that", "v", "ve", "w", "with"};
     public static void run(FlameContext ctx, String[] args) throws Exception  {
         // get page and url
         FlameRDD rdd = ctx.fromTable("pt-crawl", r -> {
@@ -34,13 +39,13 @@ public class Indexer {
                 return null;
         });
 
-        rdd.saveAsTable("pt-cleanCrawl");
-
         FlamePairRDD urlPageRdd = rdd.mapToPair(r -> {
             int firstCommaIdx = r.indexOf(",");
             String docId = r.substring(0, firstCommaIdx);
             return new FlamePair(docId, r.substring(firstCommaIdx + 1));
         });
+
+        rdd.saveAsTable("pt-cleanCrawl");
 
         Pattern wordPattern = Pattern.compile("[0-9a-z]+");
 
@@ -50,6 +55,7 @@ public class Indexer {
             KVSClient client = ctx.getKVS();
             String urlId = pair._1();
             String page = pair._2();
+            System.out.println("working on " + urlId);
             String pageRank = new String(client.get("pt-pageranks", urlId, "rank"));
             // remove http tags
             // split words
@@ -88,24 +94,18 @@ public class Indexer {
 
             // To be continued
             List<FlamePair> output = new LinkedList<>();
+            List<Row> allRows = new LinkedList<>();
             for (String word : wordMap.keySet()){
                 Integer wordCount = wordCounter.get(word);
                 StringBuffer buffer = wordMap.get(word);
-                String value = "1:" + urlId + ":" + pageRank + ":" + wordCount + ":" + buffer.toString();
-                output.add(new FlamePair(word, value));
+                Row r = new Row(word);
+                String value = pageRank + ":" + wordCount + ":" + buffer.toString();
+                r.put(urlId, value);
+                allRows.add(r);
             }
+
+            client.put("invertIndex", allRows);
             return output;
         });
-
-        wordURLRdd = wordURLRdd.foldByKey("", (agg, s)->{
-            if (agg.isEmpty())
-                return s;
-            int colonIdx = agg.indexOf(":");
-            int accCount = Integer.valueOf(agg.substring(0, colonIdx));
-            String newAgg = (accCount + 1) + ":" + agg.substring(colonIdx + 1);
-            return newAgg + "," + s.substring(2);
-        });
-
-        wordURLRdd.saveAsTable("pt-invertIndex");
     }
 }

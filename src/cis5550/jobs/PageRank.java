@@ -21,13 +21,14 @@ public class PageRank {
 
         FlameRDD allURLs = ctx.fromTable("pt-adjacency", r -> {
             // each word only corresponds to one list of urls, so the name has -0 at the end;
-            return r.key() + "," + r.get(r.key() + "-0");
+            return r.key() + "," + r.get("value");
         });
 
         FlamePairRDD state = allURLs.mapToPair(s->{
             int separatorIdx = s.indexOf(",");
             String url = s.substring(0, separatorIdx);
-            String links = s.substring(separatorIdx + 1);
+            int secondSeparatorIdx = s.indexOf(",", separatorIdx + 1);
+            String links = s.substring(secondSeparatorIdx + 1);
             return new FlamePair(url, "1.0,1.0," + links);
         });
 
@@ -76,10 +77,13 @@ public class PageRank {
                 return String.valueOf(Double.valueOf(agg) + Double.valueOf(value));
             });
 
+            transferTable.destroy();
+
             // step 6: update
             prevAndCurStates = state.join(newState);
 
             state.destroy();
+            newState.destroy();
 
             state = prevAndCurStates.flatMapToPair(pair->{
                 String url = pair._1();
