@@ -264,6 +264,35 @@ public class Worker extends cis5550.generic.Worker {
             return null;
         });
 
+        post("/pairRdd/foldByKeyBatch", (req, res)-> {
+            Coordinator.kvs = new KVSClient(req.queryParams("kvsCoordinator"));
+            FlamePairRDD.TwoStringsToString lamb = (FlamePairRDD.TwoStringsToString)
+                    Serializer.byteArrayToObject(req.bodyAsBytes(), myJAR);
+            Iterator<Row> allRows = Coordinator.kvs.scan(req.queryParams("input"), req.queryParams("from"),
+                    req.queryParams("to"));
+
+            List<Row> output = new LinkedList<>();
+            while (allRows.hasNext()) {
+                Row r = allRows.next();
+                String accumulator = req.queryParams("zeroElement");
+                Set<String> allCols = r.columns();
+                for (String col : allCols) {
+                    accumulator = lamb.op(accumulator, r.get(col));
+                }
+                Row outputRow = new Row(r.key());
+                outputRow.put("aggregatedValue", accumulator);
+                output.add(outputRow);
+                if (output.size() > batchSize) {
+                    Coordinator.kvs.put(req.queryParams("output"), output);
+                    output = new LinkedList<>();
+                }
+            }
+            if (!output.isEmpty()) {
+                Coordinator.kvs.put(req.queryParams("output"), output);
+            }
+            return null;
+        });
+
         post("/rdd/fold", (req, res)-> {
             Coordinator.kvs = new KVSClient(req.queryParams("kvsCoordinator"));
             FlamePairRDD.TwoStringsToString lamb = (FlamePairRDD.TwoStringsToString)

@@ -49,6 +49,17 @@ public class FlamePairRDDImpl implements FlamePairRDD{
     }
 
     @Override
+    public FlamePairRDD foldByKeyBatch(String zeroElement, TwoStringsToString lambda) throws Exception {
+        byte [] serializedLamb = Serializer.objectToByteArray(lambda);
+        Map<String, String> additionalArgs = new HashMap<>();
+        additionalArgs.put("zeroElement", zeroElement);
+        String outputName = getID();
+        FlameContextImpl.invokeOperation("/pairRdd/foldByKeyBatch", name, outputName, serializedLamb, additionalArgs);
+        logger.info("fold by key output name: " + outputName);
+        return new FlamePairRDDImpl(outputName);
+    }
+
+    @Override
     public void saveAsTable(String tableNameArg) throws Exception {
         Coordinator.kvs.rename(name, tableNameArg);
         this.name = tableNameArg;

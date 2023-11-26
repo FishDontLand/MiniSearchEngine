@@ -33,6 +33,7 @@ public interface FlamePairRDD {
   // last invocation.
 
 	public FlamePairRDD foldByKey(String zeroElement, TwoStringsToString lambda) throws Exception;
+    public FlamePairRDD foldByKeyBatch(String zeroElement, TwoStringsToString lambda) throws Exception;
 
   // saveAsTable() should cause a table with the specified name to appear 
   // in the KVS that contains the data from this PairRDD. The table should 

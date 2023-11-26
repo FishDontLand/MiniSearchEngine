@@ -1,10 +1,13 @@
 package cis5550.flame;
 
+import cis5550.tools.Logger;
+
 import java.net.*;
 import java.io.*;
 
 public class FlameSubmit {
 
+  private static Logger logger = Logger.getLogger(FlameSubmit.class);
   static int responseCode;
   static String errorResponse;
 
@@ -77,7 +80,10 @@ public class FlameSubmit {
       arg[i-3] = args[i];
 
     try {
+      long start = System.currentTimeMillis();
       String response = submit(args[0], args[1], args[2], arg);
+      long end = System.currentTimeMillis();
+      logger.info("submitted job returned, time consumed: " + ((end - start) / 1000) + "s");
       if (response != null) {
         System.out.println(response); 
       } else {

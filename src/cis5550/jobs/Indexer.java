@@ -108,12 +108,20 @@ public class Indexer {
                 String value = pageRank + ":" + wordCount + ":" + buffer.toString();
                 r.put(urlId, value);
                 allRows.add(r);
+                output.add(new FlamePair(word, ""));
             }
 
             client.put("pt-invertIndex", allRows);
+
             return output;
         });
-
         ctx.getKVS().dump("pt-invertIndex");
+
+
+        FlamePairRDD wordCount = wordURLRdd.foldByKeyBatch("0", (agg, s)-> {
+            return String.valueOf(Integer.valueOf(agg) + 1);
+        });
+
+        wordCount.saveAsTable("pt-wordCount");
     }
 }
