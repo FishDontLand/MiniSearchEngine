@@ -154,7 +154,7 @@ public class Topology {
         }
 
 
-        FlameRDD adjacencyList = ctx.fromTable("pt-crawl", r->{
+        FlameRDD adjacencyList = ctx.fromTableBatch("pt-crawl", r->{
             HashMap<String, Integer> cache = ctx.getCache();
             if ((r.get("url") != null) && (r.get("page") != null)) {
                 String content = r.get("page");

@@ -20,6 +20,8 @@ public class Worker extends cis5550.generic.Worker {
     public static int seqLen = 6;
     private static Logger logger = Logger.getLogger(Worker.class);
 
+    private static int batchSize = 1000;
+
 
 	public static void main(String args[]) {
         if (args.length != 2) {
@@ -319,6 +321,32 @@ public class Worker extends cis5550.generic.Worker {
                 if (value != null) {
                     Coordinator.kvs.put(req.queryParams("output"), r.key(), "value", value);
                 }
+            }
+            return null;
+        });
+
+        post("/fromTableBatch", (req, res)-> {
+            Coordinator.kvs = new KVSClient(req.queryParams("kvsCoordinator"));
+            Iterator<Row> allRows = Coordinator.kvs.scan(req.queryParams("input"), req.queryParams("from"),
+                    req.queryParams("to"));
+            FlameContext.RowToString lamb = (FlameContext.RowToString) Serializer.byteArrayToObject(req.bodyAsBytes(), myJAR);
+            List<Row> output = new LinkedList<>();
+            while (allRows.hasNext()) {
+                Row r =allRows.next();
+                String value = lamb.op(r);
+                if (value != null) {
+                    Row outputRow = new Row(r.key());
+                    outputRow.put("value", value);
+                    output.add(outputRow);
+                    if (output.size() > batchSize) {
+                        Coordinator.kvs.put(req.queryParams("output"), output);
+                        output = new LinkedList<>();
+                    }
+                }
+
+            }
+            if (!output.isEmpty()) {
+                Coordinator.kvs.put(req.queryParams("output"), output);
             }
             return null;
         });

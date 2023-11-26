@@ -37,6 +37,7 @@ public interface FlameContext {
   // workers, just like the RDD/PairRDD operations.
 
   public FlameRDD fromTable(String tableName, RowToString lambda) throws Exception;
+  public FlameRDD fromTableBatch(String tableName, RowToString lambda) throws Exception;
 
   // This function should control how many separate key ranges each worker should 
   // be assigned. If this function is never called, each worker should just get
