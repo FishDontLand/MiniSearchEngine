@@ -249,6 +249,22 @@ public class KVSClient implements KVS {
     put(tableName, row, column,value.getBytes());
   }
 
+  public void dump(String tableName) throws IOException{
+    if (!haveWorkers)
+      downloadWorkers();
+    try {
+      for (WorkerEntry entry : workers) {
+        String target = "http://" + entry.address + "/dump?table=" + tableName;
+        byte[] response = HTTP.doRequest("PUT", target, null).body();
+        String result = new String(response);
+        if (!result.equals("OK"))
+          throw new RuntimeException("PUT returned something other than OK: "+result+ "("+target+")");
+      }
+    } catch (UnsupportedEncodingException uee) {
+    throw new RuntimeException("UTF-8 encoding not supported?!?");
+    }
+  }
+
   public void put(String tableName, List<Row> allRows) throws IOException {
     if (!haveWorkers)
       downloadWorkers();

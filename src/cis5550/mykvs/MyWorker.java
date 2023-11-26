@@ -20,25 +20,25 @@ public class MyWorker extends cis5550.generic.Worker {
 
     protected static Map<String, Map<String, Row>> data;
 
-    private static Map<String, Map<String, Row>> persistTableCache = new HashMap<>();
+    protected static Map<String, Map<String, Row>> persistData;
 
-    private static Map<String, Map<String, Long>> modifyTime = new HashMap<>();
+    protected static Map<String, Long> modifyTime;
 
-    private static int colThreashold = 5000;
-
-    private static int periods = 2 * 60 * 1000;
     static String storageDir;
+
+    static int threshold = 100000;
 
     MyWorker() {
     }
 
-    static synchronized void createTableIfNecessary(String tableName) throws FileNotFoundException {
+    static synchronized void createTableIfNecessary(String tableName, boolean isDynamic) throws FileNotFoundException {
         if (data.get(tableName) == null) {
             data.put(tableName, new HashMap());
             if (tableName.startsWith("pt-")) {
                 (new File(storageDir + File.separator + KeyEncoder.encode(tableName))).mkdirs();
-                persistTableCache.put(tableName, new HashMap<>());
-                modifyTime.put(tableName, new HashMap<>());
+                if (isDynamic)
+                    persistData.put(tableName, new HashMap<>());
+                    modifyTime.put(tableName, System.currentTimeMillis());
             }
         }
 
@@ -73,61 +73,54 @@ public class MyWorker extends cis5550.generic.Worker {
         }
     }
 
-    static synchronized void putRow(String tableName, Row r, boolean dynamicMemory, boolean dump) throws IOException {
-        if (dump) {
-            Map<String, Row> table = persistTableCache.get(tableName);
-            Set<String> allKeys;
-            if (r == null)
-                allKeys = table.keySet();
-            else {
-                allKeys = new HashSet<>();
-                allKeys.add(r.key());
-            }
-            List<String> rowsToRemove = new LinkedList<>();
-            for (String rowName : allKeys) {
-                Row row = table.get(rowName);
-                if (row == null) {
-                    continue;
-                }
-                boolean tooManyCols = table.get(rowName).columns().size() > colThreashold;
-                long lastUpdate = modifyTime.get(tableName).get(row.key());
-                long currentTime = System.currentTimeMillis();
-                boolean infreqRow = (currentTime - lastUpdate) > periods;
-                if (tooManyCols || infreqRow) {
+    static synchronized void putRow(String tableName, Row r, boolean dynamicMemory) throws IOException {
+       if (dynamicMemory) {
+           Map<String, Row> table;
+           if (tableName.startsWith("pt-")) {
+               table = persistData.get(tableName);
+           } else {
+               table = data.get(tableName);
+           }
+
+           if (r == null && table == null)
+               return;
+
+           if (r != null) {
+               Row existRow = table.get(r.key());
+               if (existRow == null) {
+                   table.put(r.key(), r);
+               } else {
+                   Set<String> allCols = r.columns();
+                   for (String col : allCols) {
+                       existRow.put(col, r.get(col));
+                   }
+               }
+           }
+
+            if (tableName.startsWith("pt-") && (table.size() > threshold) || (r == null)) {
+                Set<String> allKeys = table.keySet();
+                List<String> rowsToRemove = new LinkedList<>();
+                for (String rowName : allKeys) {
+                    Row row = table.get(rowName);
+                    if (row == null) {
+                        continue;
+                    }
                     File file = new File(storageDir + File.separator + KeyEncoder.encode(tableName) + File.separator + KeyEncoder.encode(row.key()));
+                    boolean fileExists = file.exists();
                     FileOutputStream stream = new FileOutputStream(file, dynamicMemory);
-                    if (dynamicMemory && file.exists()) {
+                    if (dynamicMemory && fileExists) {
                         stream.write(getColumnBytes(row));
                     } else {
                         stream.write(row.toByteArray());
                     }
-                    logger.info(" " + rowName + " dumped");
                     rowsToRemove.add(row.key());
                 }
-            }
 
-            for (String rowName : rowsToRemove) {
-                persistTableCache.get(tableName).remove(rowName);
-                modifyTime.get(tableName).remove(rowName);
-            }
-        } else if (dynamicMemory){
-            Map<String, Row> table;
-            if (tableName.startsWith("pt-"))
-                table = persistTableCache.get(tableName);
-            else
-                table = data.get(tableName);
-
-            Row existRow = table.get(r.key());
-            if (existRow == null) {
-                table.put(r.key(), r);
-            } else {
-                Set<String> allCols = r.columns();
-                for (String col : allCols) {
-                    existRow.put(col, r.get(col));
+                for (String rowName : rowsToRemove) {
+                    table.remove(rowName);
                 }
             }
-            if (tableName.startsWith("pt-"))
-                modifyTime.get(tableName).put(r.key(), System.currentTimeMillis());
+
         } else {
             if (tableName.startsWith("pt-")) {
                 FileOutputStream var2 = new FileOutputStream(storageDir + File.separator + KeyEncoder.encode(tableName) + File.separator + KeyEncoder.encode(r.key()));
@@ -233,6 +226,8 @@ public class MyWorker extends cis5550.generic.Worker {
         String coordinator = args[2];
         logger.info("KVS Worker (v1.10a Oct 26 2023) starting on port " + port);
         data = new ConcurrentHashMap();
+        persistData = new ConcurrentHashMap<>();
+        modifyTime = new ConcurrentHashMap<>();
         final String id;
 
         if (!(new File(storageDir)).exists()) {
@@ -260,7 +255,7 @@ public class MyWorker extends cis5550.generic.Worker {
             String col = req.params("column");
             if (table != null && row != null && col != null) {
                 logger.info("PUT('" + table + "','" + row + "','" + col + "',[" + req.bodyAsBytes().length + " bytes])");
-                createTableIfNecessary(table);
+                createTableIfNecessary(table, false);
                 synchronized(data) {
                     Row r = getRow(table, row, false);
                     if (r == null) {
@@ -268,7 +263,7 @@ public class MyWorker extends cis5550.generic.Worker {
                     }
 
                     r.put(col, req.bodyAsBytes());
-                    putRow(table, r, false, false);
+                    putRow(table, r, false);
                     return "OK";
                 }
             } else {
@@ -280,7 +275,7 @@ public class MyWorker extends cis5550.generic.Worker {
         Server.put("/data/:table/", (req, res) -> {
             String tableName = req.params("table");
             logger.info("Streaming PUT('" + tableName + "')");
-            createTableIfNecessary(tableName);
+            createTableIfNecessary(tableName, true);
             ByteArrayInputStream stream = new ByteArrayInputStream(req.bodyAsBytes());
 
             while(true) {
@@ -288,8 +283,15 @@ public class MyWorker extends cis5550.generic.Worker {
                 if (r == null) {
                     break;
                 }
-                putRow(tableName, r, true, false);
+                putRow(tableName, r, true);
             }
+            return "OK";
+        });
+
+        Server.put("/dump", (req, res) -> {
+           String tableName = req.queryParams("table");
+            logger.info("Streaming DUMP('" + tableName + "')");
+            putRow(tableName, null, true);
             return "OK";
         });
 
@@ -353,7 +355,7 @@ public class MyWorker extends cis5550.generic.Worker {
                         (new File(storageDir + File.separator + KeyEncoder.encode(req.body()))).mkdirs();
 
                         for(String key : table.keySet()) {
-                            putRow(req.body(), table.get(key), false, false);
+                            putRow(req.body(), table.get(key), false);
                         }
                     }
                 } else {
@@ -537,8 +539,6 @@ public class MyWorker extends cis5550.generic.Worker {
                 return "Row and column keys must both be present and be alphanumeric";
             }
         });
-
-        periodicDumpTables();
     }
 
     static final class KVSException extends Exception {
@@ -550,31 +550,5 @@ public class MyWorker extends cis5550.generic.Worker {
             this.error = errorName;
             this.statusCode = code;
         }
-    }
-
-
-    private static void periodicDumpTables() throws Exception{
-        Thread t = new Thread("Data Dumper") {
-            @Override
-            public void run() {
-                while(true) {
-                    try {
-                        sleep(periods);
-                    } catch (InterruptedException var2x) {
-                    }
-                    logger.info("Periodic Dump Program starts");
-                    for (String tableName : persistTableCache.keySet()) {
-                        try {
-                            logger.info("dumping table " + tableName);
-                            putRow(tableName, null, true, true);
-                        } catch (Exception e) {
-                            logger.error("failed to dump table " + tableName);
-                            continue;
-                        }
-                    }
-                }
-            }
-        };
-        t.start();
     }
 }

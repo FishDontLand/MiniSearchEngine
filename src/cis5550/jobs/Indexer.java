@@ -50,13 +50,19 @@ public class Indexer {
         Pattern wordPattern = Pattern.compile("[0-9a-z]+");
 
         Set<String> blackListSet = new HashSet<String>(Arrays.asList(blackList));
+
         // step2
-        FlamePairRDD wordURLRdd = urlPageRdd.flatMapToPair(pair -> {
+        FlamePairRDD wordURLRdd = urlPageRdd.flatMapToPairBatch(pair -> {
             KVSClient client = ctx.getKVS();
+            HashMap<String, String> cache = ctx.getCache();
             String urlId = pair._1();
             String page = pair._2();
             System.out.println("working on " + urlId);
-            String pageRank = new String(client.get("pt-pageranks", urlId, "rank"));
+            String pageRank = cache.get(urlId);
+            if (pageRank == null) {
+                pageRank = new String(client.get("pt-pageranks", urlId, "rank"));
+                cache.put(urlId, pageRank);
+            }
             // remove http tags
             // split words
             String[] allWords = page.split(" ");
@@ -107,5 +113,7 @@ public class Indexer {
             client.put("pt-invertIndex", allRows);
             return output;
         });
+
+        ctx.getKVS().dump("pt-invertIndex");
     }
 }
