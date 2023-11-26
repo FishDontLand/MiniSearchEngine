@@ -51,6 +51,7 @@ public class FlamePairRDDImpl implements FlamePairRDD{
     @Override
     public void saveAsTable(String tableNameArg) throws Exception {
         Coordinator.kvs.rename(name, tableNameArg);
+        this.name = tableNameArg;
     }
 
     @Override

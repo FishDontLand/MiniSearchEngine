@@ -2,8 +2,12 @@ package cis5550.flame;
 
 import java.util.*;
 import java.io.*;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 import static cis5550.flame.FlameContextImpl.getID;
+import static cis5550.jobs.Topology.MAX_NUM_LINK;
+import static cis5550.jobs.Topology.normalizeLink;
 import static cis5550.webserver.Server.*;
 
 import cis5550.tools.*;
@@ -11,10 +15,11 @@ import cis5550.kvs.*;
 import cis5550.webserver.Request;
 import cis5550.webserver.Response;
 
-class Worker extends cis5550.generic.Worker {
+public class Worker extends cis5550.generic.Worker {
     public static Random random = new Random();
     public static int seqLen = 6;
 
+    public static Set<String> cache = new HashSet<>();
     private static Logger logger = Logger.getLogger(Worker.class);
 
 
@@ -266,6 +271,64 @@ class Worker extends cis5550.generic.Worker {
             return null;
         });
 
+        post("/readWithFilter", (req, res)->{
+            KVSClient client = new KVSClient(req.queryParams("kvsCoordinator"));
+            Iterator<Row> allRows = client.scan(req.queryParams("input"), req.queryParams("from"),
+                    req.queryParams("to"));
+            List<Row> output = new LinkedList<>();
+            while (allRows.hasNext()) {
+                Row r = allRows.next();
+                if ((r.get("url") != null) && (r.get("page") != null)) {
+                    String content = r.get("page");
+                    String source = r.get("url");
+
+                    Pattern pattern = Pattern.compile("<a .*?>", Pattern.DOTALL);
+                    Matcher matcher = pattern.matcher(content);
+                    String hashedSource = Hasher.hash(source);
+                    Set<String> allLinks = new HashSet<>();
+                    Set<String> visitLinks = new HashSet<>();
+                    visitLinks.add(hashedSource);
+                    int counter = 0;
+                    Pattern hrefPattern = Pattern.compile("href=\"(.+?)\"");
+                    while (matcher.find() && counter < MAX_NUM_LINK) {
+                        String tag = matcher.group(0);
+                        Matcher hrefMatcher = hrefPattern.matcher(tag);
+                        if (hrefMatcher.find()) {
+                            String link = hrefMatcher.group(1);
+                            if (link.isEmpty())
+                                continue;
+                            String normLink = normalizeLink(link, source);
+                            if (normLink == null)
+                                continue;
+                            String hashedLink = Hasher.hash(normLink);
+                            if (!visitLinks.contains(hashedLink)) {
+                                visitLinks.add(hashedLink);
+                                try {
+                                    if (cache.contains(hashedLink)) {
+                                        allLinks.add(hashedLink);
+                                        counter++;
+                                    }
+                                } catch (Exception e) {
+                                    logger.info("failed to retrieve link information for " + hashedLink);
+                                }
+                            }
+
+                        }
+                    }
+                    Row outputRow = new Row(Hasher.hash(r.get("url")));
+                    outputRow.put("value", String.join(",", allLinks));
+                    output.add(outputRow);
+                    if (output.size() > 1000) {
+                        client.put(req.queryParams("output"), output);
+                        output = new LinkedList<>();
+                    }
+                }
+            }
+            if (!output.isEmpty()) {
+                client.put(req.queryParams("output"), output);
+            }
+            return null;
+        });
 
         post("/rdd/distinct", (req, res)->{
             KVSClient client = new KVSClient(req.queryParams("kvsCoordinator"));
@@ -283,7 +346,7 @@ class Worker extends cis5550.generic.Worker {
             Iterator<Row> allRows = client.scan(req.queryParams("input"));
             while (allRows.hasNext()) {
                 Row r = allRows.next();
-                Coordinator.cache.add(r.key());
+                Worker.cache.add(r.key());
             }
             return null;
         });

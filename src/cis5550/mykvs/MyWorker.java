@@ -126,7 +126,8 @@ public class MyWorker extends cis5550.generic.Worker {
                     existRow.put(col, r.get(col));
                 }
             }
-            modifyTime.get(tableName).put(r.key(), System.currentTimeMillis());
+            if (tableName.startsWith("pt-"))
+                modifyTime.get(tableName).put(r.key(), System.currentTimeMillis());
         } else {
             if (tableName.startsWith("pt-")) {
                 FileOutputStream var2 = new FileOutputStream(storageDir + File.separator + KeyEncoder.encode(tableName) + File.separator + KeyEncoder.encode(r.key()));

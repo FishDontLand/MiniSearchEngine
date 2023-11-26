@@ -15,8 +15,6 @@ class Coordinator extends cis5550.generic.Coordinator {
   private static final Logger logger = Logger.getLogger(Coordinator.class);
   private static final String version = "v1.5 Jan 1 2023";
 
-  public static Set<String> cache = new HashSet<>();
-
   private static String kvsCoordinator;
 
   static int nextJobID = 1;

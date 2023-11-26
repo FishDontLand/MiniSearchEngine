@@ -30,38 +30,6 @@ public class DocID {
            return arg.isEmpty() ? s : arg;
         });
 
-        // upload the docID to flame workers
-        Vector<String> allWorkers = Coordinator.getWorkers();
-        String[] responses = new String[allWorkers.size()];
-        Thread[] allThreads = new Thread[allWorkers.size()];
-        for (int i = 0; i < allThreads.length; i++) {
-            String workerAddr = allWorkers.elementAt(i);
-            final int k = i;
-            allThreads[i] = new Thread() {
-                @Override
-                public void run() {
-                    try {
-                        HTTP.Response res = HTTP.doRequest("POST",
-                                workerAddr + "/pairRdd/cache?input=" + docIDTable.getName(), null);
-                        if (res.body() != null) {
-                            responses[k] = new String(res.body());
-                        }
-                        if (res.statusCode() != 200) {
-                            logger.error("response not 200, received " + res.statusCode());
-                        }
-                    } catch (Exception e) {
-                        logger.error(e.toString());
-                    }
-                }
-            };
-
-            allThreads[i].start();
-        }
-
-        for (int i = 0; i < allThreads.length; i++) {
-            allThreads[i].join();
-        }
-
 
         docIDTable.saveAsTable("pt-docID");
     }

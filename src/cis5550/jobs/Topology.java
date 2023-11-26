@@ -4,22 +4,21 @@ import cis5550.flame.FlameContext;
 import cis5550.flame.FlamePair;
 import cis5550.flame.FlamePairRDD;
 import cis5550.flame.FlameRDD;
+import cis5550.generic.Coordinator;
 import cis5550.kvs.KVSClient;
+import cis5550.tools.HTTP;
 import cis5550.tools.Hasher;
 import cis5550.tools.Logger;
 import cis5550.tools.URLParser;
 
-import java.util.HashSet;
-import java.util.LinkedList;
-import java.util.List;
-import java.util.Set;
+import java.util.*;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 public class Topology {
     private static Logger logger = Logger.getLogger(Topology.class);
-    private static int MAX_NUM_LINK = 50;
-    public static Set<String> getAllUrls(FlameContext ctx, String source, String content) {
+    public static int MAX_NUM_LINK = 50;
+    public static Set<String> getAllUrls(Set<String> cache, String source, String content) {
         Pattern pattern = Pattern.compile("<a .*?>", Pattern.DOTALL);
         Matcher matcher = pattern.matcher(content);
         String hashedSource = Hasher.hash(source);
@@ -42,7 +41,7 @@ public class Topology {
                 if (!visitLinks.contains(hashedLink)) {
                     visitLinks.add(hashedLink);
                     try {
-                        if (ctx.inCache(hashedLink)) {
+                        if (cache.contains(hashedLink)) {
                             allLinks.add(hashedLink);
                             counter++;
                         }
@@ -156,16 +155,41 @@ public class Topology {
 
         docIDTable.saveAsTable("docID");
 
-        FlameRDD adjacencyList = ctx.fromTable("pt-crawl", r -> {
-            if (r.get("url") != null & r.get("page") != null) {
-                logger.debug("working on " + r.get("url"));
-                logger.debug("hash code " + Hasher.hash(r.get("url")));
-                Set<String> allUrls = getAllUrls(ctx, r.get("url"), r.get("page"));
-                return Hasher.hash(r.get("url")) + "," + String.join(",", allUrls);
-            }
-            else
-                return null;
-        });
+        // upload the docID to flame workers
+        Vector<String> allWorkers = Coordinator.getWorkers();
+        String[] responses = new String[allWorkers.size()];
+        Thread[] allThreads = new Thread[allWorkers.size()];
+        for (int i = 0; i < allThreads.length; i++) {
+            String workerAddr = allWorkers.elementAt(i);
+            final int k = i;
+            allThreads[i] = new Thread() {
+                @Override
+                public void run() {
+                    try {
+                        String coordinatorAddr = ctx.getKVS().getCoordinator();
+                        String reqAddr = workerAddr + "/pairRdd/cache?input=" + docIDTable.getName()  + "&kvsCoordinator=" + coordinatorAddr;
+                        HTTP.Response res = HTTP.doRequest("POST", reqAddr, null);
+                        if (res.body() != null) {
+                            responses[k] = new String(res.body());
+                        }
+                        if (res.statusCode() != 200) {
+                            logger.error("response not 200, received " + res.statusCode());
+                        }
+                    } catch (Exception e) {
+                        logger.error(e.toString());
+                    }
+                }
+            };
+
+            allThreads[i].start();
+        }
+
+        for (int i = 0; i < allThreads.length; i++) {
+            allThreads[i].join();
+        }
+
+
+        FlameRDD adjacencyList = ctx.readInClusterLinks("pt-crawl");
 
         docIDTable.saveAsTable("pt-docID");
         adjacencyList.saveAsTable("pt-adjacency");

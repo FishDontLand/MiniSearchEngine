@@ -149,18 +149,15 @@ public class FlameContextImpl implements FlameContext{
         return new FlameRDDImpl(output);
     }
 
+    public FlameRDD readInClusterLinks(String tableName) throws Exception {
+        String output = getID();
+        FlameContextImpl.invokeOperation("/readWithFilter", tableName, output, null, new HashMap<>());
+        return new FlameRDDImpl(output);
+    }
+
     @Override
     public void setConcurrencyLevel(int keyRangesPerWorker) {
 
     }
 
-    @Override
-    public void cache(String s) {
-        Coordinator.cache.add(s);
-    }
-
-    @Override
-    public boolean inCache(String s) {
-        return Coordinator.cache.contains(s);
-    }
 }
