@@ -18,8 +18,6 @@ import cis5550.webserver.Response;
 public class Worker extends cis5550.generic.Worker {
     public static Random random = new Random();
     public static int seqLen = 6;
-
-    public static Set<String> cache = new HashSet<>();
     private static Logger logger = Logger.getLogger(Worker.class);
 
 
@@ -47,16 +45,16 @@ public class Worker extends cis5550.generic.Worker {
         post("/rdd/flatMap", (req, res) -> {
             String from = req.queryParams("from");
             String to = req.queryParams("to");
-            KVSClient client = new KVSClient(req.queryParams("kvsCoordinator"));
+            Coordinator.kvs = new KVSClient(req.queryParams("kvsCoordinator"));
             FlameRDD.StringToIterable lamb = (FlameRDD.StringToIterable) Serializer.byteArrayToObject(req.bodyAsBytes(), myJAR);
-            Iterator<Row> allRows = client.scan(req.queryParams("input"), from, to);
+            Iterator<Row> allRows = Coordinator.kvs.scan(req.queryParams("input"), from, to);
             while(allRows.hasNext()) {
                 Row r = allRows.next();
                 Iterable<String> allResults = lamb.op(r.get("value"));
                 if (allResults != null) {
                     for (String result : allResults) {
                         String rowName = getID();
-                        client.put(req.queryParams("output"), rowName, "value", result);
+                        Coordinator.kvs.put(req.queryParams("output"), rowName, "value", result);
                     }
                 }
             }
@@ -64,9 +62,9 @@ public class Worker extends cis5550.generic.Worker {
         });
 
         post("/pairRdd/flatMap", (req, res) -> {
-           KVSClient client = new KVSClient(req.queryParams("kvsCoordinator"));
+           Coordinator.kvs = new KVSClient(req.queryParams("kvsCoordinator"));
            FlamePairRDD.PairToStringIterable lamb = (FlamePairRDD.PairToStringIterable) Serializer.byteArrayToObject(req.bodyAsBytes(), myJAR);
-           Iterator<Row> allRows = client.scan(req.queryParams("input"), req.queryParams("from"), req.queryParams("to"));
+           Iterator<Row> allRows = Coordinator.kvs.scan(req.queryParams("input"), req.queryParams("from"), req.queryParams("to"));
            while(allRows.hasNext()) {
                Row r = allRows.next();
                Set<String> allCols = r.columns();
@@ -75,7 +73,7 @@ public class Worker extends cis5550.generic.Worker {
                    if (allStr != null) {
                        for (String value : allStr) {
                            String rowName = getID();
-                           client.put(req.queryParams("output"), rowName, "value", value);
+                           Coordinator.kvs.put(req.queryParams("output"), rowName, "value", value);
                        }
                    }
                }
@@ -85,8 +83,8 @@ public class Worker extends cis5550.generic.Worker {
 
         post("/rdd/flatMapToPair", (req, res)-> {
             FlameRDD.StringToPairIterable lamb = (FlameRDD.StringToPairIterable) Serializer.byteArrayToObject(req.bodyAsBytes(), myJAR);
-            KVSClient client = new KVSClient(req.queryParams("kvsCoordinator"));
-            Iterator<Row> allRows = client.scan(req.queryParams("input"), req.queryParams("from"),
+            Coordinator.kvs = new KVSClient(req.queryParams("kvsCoordinator"));
+            Iterator<Row> allRows = Coordinator.kvs.scan(req.queryParams("input"), req.queryParams("from"),
                     req.queryParams("to"));
             while (allRows.hasNext()) {
                 Row r = allRows.next();
@@ -95,7 +93,7 @@ public class Worker extends cis5550.generic.Worker {
                     for (FlamePair pair : allPairs) {
                         // all pairs are generated from the same row, so we can't use row name as column name
                         String newId = getID();
-                        client.put(req.queryParams("output"), KeyEncoder.encode(pair._1()), newId, pair._2());
+                        Coordinator.kvs.put(req.queryParams("output"), KeyEncoder.encode(pair._1()), newId, pair._2());
                     }
                 }
 
@@ -105,8 +103,8 @@ public class Worker extends cis5550.generic.Worker {
 
         post("/rdd/flatMapToPairBatch", (req, res)-> {
             FlameRDD.StringToPairIterable lamb = (FlameRDD.StringToPairIterable) Serializer.byteArrayToObject(req.bodyAsBytes(), myJAR);
-            KVSClient client = new KVSClient(req.queryParams("kvsCoordinator"));
-            Iterator<Row> allRows = client.scan(req.queryParams("input"), req.queryParams("from"),
+            Coordinator.kvs = new KVSClient(req.queryParams("kvsCoordinator"));
+            Iterator<Row> allRows = Coordinator.kvs.scan(req.queryParams("input"), req.queryParams("from"),
                     req.queryParams("to"));
             while (allRows.hasNext()) {
                 Row r = allRows.next();
@@ -121,7 +119,7 @@ public class Worker extends cis5550.generic.Worker {
                         output.add(row);
                     }
                     if (!output.isEmpty()) {
-                        client.put(req.queryParams("output"), output);
+                        Coordinator.kvs.put(req.queryParams("output"), output);
                     }
                 }
 
@@ -131,8 +129,8 @@ public class Worker extends cis5550.generic.Worker {
 
         post("/pairRdd/flatMapToPair", (req, res) -> {
             FlamePairRDD.PairToPairIterable lamb = (FlamePairRDD.PairToPairIterable) Serializer.byteArrayToObject(req.bodyAsBytes(), myJAR);
-            KVSClient client = new KVSClient(req.queryParams("kvsCoordinator"));
-            Iterator<Row> allRows = client.scan(req.queryParams("input"), req.queryParams("from"),
+            Coordinator.kvs = new KVSClient(req.queryParams("kvsCoordinator"));
+            Iterator<Row> allRows = Coordinator.kvs.scan(req.queryParams("input"), req.queryParams("from"),
                     req.queryParams("to"));
             while (allRows.hasNext()) {
                 Row r = allRows.next();
@@ -143,7 +141,7 @@ public class Worker extends cis5550.generic.Worker {
                         for (FlamePair pair : allPairs) {
                             // all pairs are generated from the same row, so we can't use row name as column name
                             String newId = getID();
-                            client.put(req.queryParams("output"), KeyEncoder.encode(pair._1()), newId, pair._2());
+                            Coordinator.kvs.put(req.queryParams("output"), KeyEncoder.encode(pair._1()), newId, pair._2());
                         }
                     }
                 }
@@ -153,8 +151,8 @@ public class Worker extends cis5550.generic.Worker {
 
         post("/pairRdd/flatMapToPairBatch", (req, res) -> {
             FlamePairRDD.PairToPairIterable lamb = (FlamePairRDD.PairToPairIterable) Serializer.byteArrayToObject(req.bodyAsBytes(), myJAR);
-            KVSClient client = new KVSClient(req.queryParams("kvsCoordinator"));
-            Iterator<Row> allRows = client.scan(req.queryParams("input"), req.queryParams("from"),
+            Coordinator.kvs = new KVSClient(req.queryParams("kvsCoordinator"));
+            Iterator<Row> allRows = Coordinator.kvs.scan(req.queryParams("input"), req.queryParams("from"),
                     req.queryParams("to"));
             while (allRows.hasNext()) {
                 Row r = allRows.next();
@@ -171,7 +169,7 @@ public class Worker extends cis5550.generic.Worker {
                             output.add(row);
                         }
                         if (!output.isEmpty()) {
-                            client.put(req.queryParams("output"), output);
+                            Coordinator.kvs.put(req.queryParams("output"), output);
                         }
                     }
                 }
@@ -180,22 +178,22 @@ public class Worker extends cis5550.generic.Worker {
         });
 
         post("/rdd/mapToPair", (req, res)-> {
-            KVSClient client = new KVSClient(req.queryParams("kvsCoordinator"));
+            Coordinator.kvs = new KVSClient(req.queryParams("kvsCoordinator"));
             FlameRDD.StringToPair lamb = (FlameRDD.StringToPair) Serializer.byteArrayToObject(req.bodyAsBytes(), myJAR);
-            Iterator<Row> allRows = client.scan(req.queryParams("input"), req.queryParams("from"),
+            Iterator<Row> allRows = Coordinator.kvs.scan(req.queryParams("input"), req.queryParams("from"),
                     req.queryParams("to"));
             while (allRows.hasNext()) {
                 Row r = allRows.next();
                 FlamePair pair = lamb.op(r.get("value"));
-                client.put(req.queryParams("output"), KeyEncoder.encode(pair._1()), r.key(), pair._2());
+                Coordinator.kvs.put(req.queryParams("output"), KeyEncoder.encode(pair._1()), r.key(), pair._2());
             }
             return null;
         });
 
         post("/rdd/mapPartitions", (req, res) -> {
-            KVSClient client = new KVSClient(req.queryParams("kvsCoordinator"));
+            Coordinator.kvs = new KVSClient(req.queryParams("kvsCoordinator"));
             FlameRDD.IteratorToIterator lamb = (FlameRDD.IteratorToIterator) Serializer.byteArrayToObject(req.bodyAsBytes(), myJAR);
-            Iterator<Row> allRows = client.scan(req.queryParams("input"), req.queryParams("from"),
+            Iterator<Row> allRows = Coordinator.kvs.scan(req.queryParams("input"), req.queryParams("from"),
                     req.queryParams("to"));
             Iterator<String> rowValueIterator = new Iterator<String>() {
                 @Override
@@ -210,16 +208,16 @@ public class Worker extends cis5550.generic.Worker {
             };
             Iterator<String> newRows = lamb.op(rowValueIterator);
             while (newRows.hasNext()) {
-                client.put(req.queryParams("output"), getID(), "value", newRows.next());
+                Coordinator.kvs.put(req.queryParams("output"), getID(), "value", newRows.next());
             }
             return null;
         });
 
         post("/pairRdd/foldByKey", (req, res)-> {
-            KVSClient client = new KVSClient(req.queryParams("kvsCoordinator"));
+            Coordinator.kvs = new KVSClient(req.queryParams("kvsCoordinator"));
             FlamePairRDD.TwoStringsToString lamb = (FlamePairRDD.TwoStringsToString)
                     Serializer.byteArrayToObject(req.bodyAsBytes(), myJAR);
-            Iterator<Row> allRows = client.scan(req.queryParams("input"), req.queryParams("from"),
+            Iterator<Row> allRows = Coordinator.kvs.scan(req.queryParams("input"), req.queryParams("from"),
                     req.queryParams("to"));
             while (allRows.hasNext()) {
                 Row r = allRows.next();
@@ -229,16 +227,16 @@ public class Worker extends cis5550.generic.Worker {
                     accumulator = lamb.op(accumulator, r.get(col));
                 }
                 logger.info(r.key() + " accumulates to " + accumulator);
-                client.put(req.queryParams("output"), r.key(), "aggregatedValue", accumulator);
+                Coordinator.kvs.put(req.queryParams("output"), r.key(), "aggregatedValue", accumulator);
             }
             return null;
         });
 
         post("/rdd/fold", (req, res)-> {
-            KVSClient client = new KVSClient(req.queryParams("kvsCoordinator"));
+            Coordinator.kvs = new KVSClient(req.queryParams("kvsCoordinator"));
             FlamePairRDD.TwoStringsToString lamb = (FlamePairRDD.TwoStringsToString)
                     Serializer.byteArrayToObject(req.bodyAsBytes(), myJAR);
-            Iterator<Row> allRows = client.scan(req.queryParams("input"), req.queryParams("from"),
+            Iterator<Row> allRows = Coordinator.kvs.scan(req.queryParams("input"), req.queryParams("from"),
                     req.queryParams("to"));
             String accumulator = req.queryParams("zeroElement");
             while (allRows.hasNext()) {
@@ -249,10 +247,10 @@ public class Worker extends cis5550.generic.Worker {
         });
 
         post("/rdd/intersection", (req, res)-> {
-            KVSClient client = new KVSClient(req.queryParams("kvsCoordinator"));
-            Iterator<Row> allRows1 = client.scan(req.queryParams("input"), req.queryParams("from"),
+            Coordinator.kvs = new KVSClient(req.queryParams("kvsCoordinator"));
+            Iterator<Row> allRows1 = Coordinator.kvs.scan(req.queryParams("input"), req.queryParams("from"),
                     req.queryParams("to"));
-            Iterator<Row> allRows2 = client.scan(req.queryParams("otherInput"), req.queryParams("from"),
+            Iterator<Row> allRows2 = Coordinator.kvs.scan(req.queryParams("otherInput"), req.queryParams("from"),
                     req.queryParams("to"));
             Map<String, Integer> counter = new HashMap<>();
             countRows(allRows1, counter);
@@ -261,165 +259,106 @@ public class Worker extends cis5550.generic.Worker {
             for (Map.Entry<String, Integer> e : counter.entrySet()) {
                 if (e.getValue() > 1) {
                     String rowName = getID();
-                    client.put(req.queryParams("output"), rowName, "value", e.getKey());
+                    Coordinator.kvs.put(req.queryParams("output"), rowName, "value", e.getKey());
                 }
             }
             return null;
         });
 
         post("/rdd/sample", (req, res)-> {
-            KVSClient client = new KVSClient(req.queryParams("kvsCoordinator"));
-            Iterator<Row> allRows = client.scan(req.queryParams("input"), req.queryParams("from"),
+            Coordinator.kvs = new KVSClient(req.queryParams("kvsCoordinator"));
+            Iterator<Row> allRows = Coordinator.kvs.scan(req.queryParams("input"), req.queryParams("from"),
                     req.queryParams("to"));
             double prob = Double.valueOf(req.queryParams("prob"));
             while (allRows.hasNext()) {
                 Row r = allRows.next();
                 double randomNum = random.nextDouble(1.0);
                 if (randomNum <= prob) {
-                    client.put(req.queryParams("output"), getID(), "value", r.get("value"));
+                    Coordinator.kvs.put(req.queryParams("output"), getID(), "value", r.get("value"));
                 }
             }
             return null;
         });
 
         post("/rdd/filter", (req, res)-> {
-            KVSClient client = new KVSClient(req.queryParams("kvsCoordinator"));
-            Iterator<Row> allRows = client.scan(req.queryParams("input"), req.queryParams("from"),
+            Coordinator.kvs = new KVSClient(req.queryParams("kvsCoordinator"));
+            Iterator<Row> allRows = Coordinator.kvs.scan(req.queryParams("input"), req.queryParams("from"),
                     req.queryParams("to"));
             FlameRDD.StringToBoolean lamb = (FlameRDD.StringToBoolean) Serializer.byteArrayToObject(req.bodyAsBytes(), myJAR);
             while(allRows.hasNext()) {
                 Row r = allRows.next();
                 if (lamb.op(r.get("value"))) {
-                    client.put(req.queryParams("output"), r.key(), "value", r.get("value"));
+                    Coordinator.kvs.put(req.queryParams("output"), r.key(), "value", r.get("value"));
                 }
             }
             return null;
         });
 
         post("/rdd/groupBy", (req, res)-> {
-            KVSClient client = new KVSClient(req.queryParams("kvsCoordinator"));
-            Iterator<Row> allRows = client.scan(req.queryParams("input"), req.queryParams("from"),
+            Coordinator.kvs = new KVSClient(req.queryParams("kvsCoordinator"));
+            Iterator<Row> allRows = Coordinator.kvs.scan(req.queryParams("input"), req.queryParams("from"),
                     req.queryParams("to"));
             FlameRDD.StringToString lamb = (FlameRDD.StringToString) Serializer.byteArrayToObject(req.bodyAsBytes(), myJAR);
 
             while (allRows.hasNext()) {
                 Row r = allRows.next();
                 String key = lamb.op(r.get("value"));
-                client.put(req.queryParams("output"), KeyEncoder.encode(key), r.key(), r.get("value"));
+                Coordinator.kvs.put(req.queryParams("output"), KeyEncoder.encode(key), r.key(), r.get("value"));
             }
             return null;
         });
 
         post("/fromTable", (req, res)-> {
-            KVSClient client = new KVSClient(req.queryParams("kvsCoordinator"));
-            Iterator<Row> allRows = client.scan(req.queryParams("input"), req.queryParams("from"),
+            Coordinator.kvs = new KVSClient(req.queryParams("kvsCoordinator"));
+            Iterator<Row> allRows = Coordinator.kvs.scan(req.queryParams("input"), req.queryParams("from"),
                     req.queryParams("to"));
             FlameContext.RowToString lamb = (FlameContext.RowToString) Serializer.byteArrayToObject(req.bodyAsBytes(), myJAR);
             while (allRows.hasNext()) {
-                String value = lamb.op(allRows.next());
+                Row r =allRows.next();
+                String value = lamb.op(r);
                 if (value != null) {
-                    String rowName = getID();
-                    client.put(req.queryParams("output"), rowName, "value", value);
+                    Coordinator.kvs.put(req.queryParams("output"), r.key(), "value", value);
                 }
-            }
-            return null;
-        });
-
-        post("/readWithFilter", (req, res)->{
-            KVSClient client = new KVSClient(req.queryParams("kvsCoordinator"));
-            Iterator<Row> allRows = client.scan(req.queryParams("input"), req.queryParams("from"),
-                    req.queryParams("to"));
-            List<Row> output = new LinkedList<>();
-            while (allRows.hasNext()) {
-                Row r = allRows.next();
-                if ((r.get("url") != null) && (r.get("page") != null)) {
-                    String content = r.get("page");
-                    String source = r.get("url");
-
-                    Pattern pattern = Pattern.compile("<a .*?>", Pattern.DOTALL);
-                    Matcher matcher = pattern.matcher(content);
-                    String hashedSource = Hasher.hash(source);
-                    Set<String> allLinks = new HashSet<>();
-                    Set<String> visitLinks = new HashSet<>();
-                    visitLinks.add(hashedSource);
-                    int counter = 0;
-                    Pattern hrefPattern = Pattern.compile("href=\"(.+?)\"");
-                    while (matcher.find() && counter < MAX_NUM_LINK) {
-                        String tag = matcher.group(0);
-                        Matcher hrefMatcher = hrefPattern.matcher(tag);
-                        if (hrefMatcher.find()) {
-                            String link = hrefMatcher.group(1);
-                            if (link.isEmpty())
-                                continue;
-                            String normLink = normalizeLink(link, source);
-                            if (normLink == null)
-                                continue;
-                            String hashedLink = Hasher.hash(normLink);
-                            if (!visitLinks.contains(hashedLink)) {
-                                visitLinks.add(hashedLink);
-                                try {
-                                    if (cache.contains(hashedLink)) {
-                                        allLinks.add(hashedLink);
-                                        counter++;
-                                    }
-                                } catch (Exception e) {
-                                    logger.info("failed to retrieve link information for " + hashedLink);
-                                }
-                            }
-
-                        }
-                    }
-                    Row outputRow = new Row(Hasher.hash(r.get("url")));
-                    outputRow.put("value", String.join(",", allLinks));
-                    output.add(outputRow);
-                    if (output.size() > 1000) {
-                        client.put(req.queryParams("output"), output);
-                        output = new LinkedList<>();
-                    }
-                }
-            }
-            if (!output.isEmpty()) {
-                client.put(req.queryParams("output"), output);
             }
             return null;
         });
 
         post("/rdd/distinct", (req, res)->{
-            KVSClient client = new KVSClient(req.queryParams("kvsCoordinator"));
-            Iterator<Row> allRows = client.scan(req.queryParams("input"), req.queryParams("from"),
+            Coordinator.kvs = new KVSClient(req.queryParams("kvsCoordinator"));
+            Iterator<Row> allRows = Coordinator.kvs.scan(req.queryParams("input"), req.queryParams("from"),
                     req.queryParams("to"));
             while (allRows.hasNext()) {
                 Row r = allRows.next();
-                client.put(req.queryParams("output"), r.get("value"), "value", r.get("value"));
+                Coordinator.kvs.put(req.queryParams("output"), r.get("value"), "value", r.get("value"));
             }
             return null;
         });
 
         post("/pairRdd/cache", (req, res)->{
-            KVSClient client = new KVSClient(req.queryParams("kvsCoordinator"));
-            Iterator<Row> allRows = client.scan(req.queryParams("input"));
+            Coordinator.kvs = new KVSClient(req.queryParams("kvsCoordinator"));
+            Iterator<Row> allRows = Coordinator.kvs.scan(req.queryParams("input"));
             while (allRows.hasNext()) {
                 Row r = allRows.next();
-                Worker.cache.add(r.key());
+                Coordinator.cache.put(r.key(), null);
             }
             return null;
         });
 
         post("/pairRdd/join", (req, res)->{
-            KVSClient client = new KVSClient(req.queryParams("kvsCoordinator"));
+            Coordinator.kvs = new KVSClient(req.queryParams("kvsCoordinator"));
             Iterator<Row> allRows2;
-            Iterator<Row> allRows1 = client.scan(req.queryParams("input"), req.queryParams("from"),
+            Iterator<Row> allRows1 = Coordinator.kvs.scan(req.queryParams("input"), req.queryParams("from"),
                     req.queryParams("to"));
             while (allRows1.hasNext()) {
                 Row r1 = allRows1.next();
-                allRows2 = client.scan(req.queryParams("other"), req.queryParams("from"),
+                allRows2 = Coordinator.kvs.scan(req.queryParams("other"), req.queryParams("from"),
                         req.queryParams("to"));
                 while (allRows2.hasNext()) {
                     Row r2 = allRows2.next();
                     if (r1.key().equals(r2.key())) {
                         for (String col1 : r1.columns()) {
                             for (String col2 : r2.columns()) {
-                                client.put(req.queryParams("output"), r1.key(), getID(), r1.get(col1) + "," + r2.get(col2));
+                                Coordinator.kvs.put(req.queryParams("output"), r1.key(), getID(), r1.get(col1) + "," + r2.get(col2));
                             }
                         }
                     }
@@ -429,10 +368,10 @@ public class Worker extends cis5550.generic.Worker {
         });
 
         post("/pairRdd/cogroup", (req, res)-> {
-            KVSClient client = new KVSClient(req.queryParams("kvsCoordinator"));
-            Iterator<Row> allRows2 = client.scan(req.queryParams("other"), req.queryParams("from"),
+            Coordinator.kvs = new KVSClient(req.queryParams("kvsCoordinator"));
+            Iterator<Row> allRows2 = Coordinator.kvs.scan(req.queryParams("other"), req.queryParams("from"),
                     req.queryParams("to"));
-            Iterator<Row> allRows1 = client.scan(req.queryParams("input"), req.queryParams("from"),
+            Iterator<Row> allRows1 = Coordinator.kvs.scan(req.queryParams("input"), req.queryParams("from"),
                     req.queryParams("to"));
             Set<String> allKeys = new HashSet<>();
             while (allRows1.hasNext()) {
@@ -443,14 +382,14 @@ public class Worker extends cis5550.generic.Worker {
             }
 
             for (String key : allKeys) {
-                allRows1 = client.scan(req.queryParams("input"), req.queryParams("from"),
+                allRows1 = Coordinator.kvs.scan(req.queryParams("input"), req.queryParams("from"),
                         req.queryParams("to"));
-                allRows2 =  client.scan(req.queryParams("other"), req.queryParams("from"),
+                allRows2 =  Coordinator.kvs.scan(req.queryParams("other"), req.queryParams("from"),
                         req.queryParams("to"));
 
                 String val1 = rowValueStr(key, allRows1);
                 String val2 = rowValueStr(key, allRows2);
-                client.put(req.queryParams("output"), key, key, val1 + "," + val2);
+                Coordinator.kvs.put(req.queryParams("output"), key, key, val1 + "," + val2);
             }
             return null;
         });

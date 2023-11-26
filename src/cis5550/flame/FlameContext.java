@@ -8,6 +8,8 @@ import cis5550.kvs.KVSClient;
 public interface FlameContext {
   public KVSClient getKVS();
 
+  public HashMap<String, Integer> getCache();
+
   public interface RowToString extends Serializable {
     String op(Row r);
   };
@@ -41,7 +43,6 @@ public interface FlameContext {
   // a single key range. But if setConcurrencyLevel(k) is called, each worker
   // should get k separate, non-overlapping key ranges to work on, and the worker
   // should work on these ranges in parallel, e.g., on separate cores.
-  public FlameRDD readInClusterLinks(String tableName) throws Exception;
   
   public void setConcurrencyLevel(int keyRangesPerWorker);
 }

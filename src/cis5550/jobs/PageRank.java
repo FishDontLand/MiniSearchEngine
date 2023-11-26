@@ -12,7 +12,7 @@ import java.util.*;
 
 
 public class PageRank {
-    private static final DecimalFormat df = new DecimalFormat("0.00");
+    private static final DecimalFormat df = new DecimalFormat("0.000");
     public static void run(FlameContext ctx, String[] args) throws Exception{
         double threshold = Double.valueOf(args[0]);
         double percentage = 1.0;

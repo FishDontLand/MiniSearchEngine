@@ -6,6 +6,7 @@ import cis5550.flame.FlamePairRDD;
 import cis5550.flame.FlameRDD;
 import cis5550.generic.Coordinator;
 import cis5550.kvs.KVSClient;
+import cis5550.kvs.Row;
 import cis5550.tools.HTTP;
 import cis5550.tools.Hasher;
 import cis5550.tools.Logger;
@@ -17,43 +18,7 @@ import java.util.regex.Pattern;
 
 public class Topology {
     private static Logger logger = Logger.getLogger(Topology.class);
-    public static int MAX_NUM_LINK = 50;
-    public static Set<String> getAllUrls(Set<String> cache, String source, String content) {
-        Pattern pattern = Pattern.compile("<a .*?>", Pattern.DOTALL);
-        Matcher matcher = pattern.matcher(content);
-        String hashedSource = Hasher.hash(source);
-        Set<String> allLinks = new HashSet<>();
-        Set<String> visitLinks = new HashSet<>();
-        visitLinks.add(hashedSource);
-        int counter = 0;
-        Pattern hrefPattern = Pattern.compile("href=\"(.+?)\"");
-        while (matcher.find() && counter < MAX_NUM_LINK) {
-            String tag = matcher.group(0);
-            Matcher hrefMatcher = hrefPattern.matcher(tag);
-            if (hrefMatcher.find()) {
-                String link = hrefMatcher.group(1);
-                if (link.isEmpty())
-                    continue;
-                String normLink = normalizeLink(link, source);
-                if (normLink == null)
-                    continue;
-                String hashedLink = Hasher.hash(normLink);
-                if (!visitLinks.contains(hashedLink)) {
-                    visitLinks.add(hashedLink);
-                    try {
-                        if (cache.contains(hashedLink)) {
-                            allLinks.add(hashedLink);
-                            counter++;
-                        }
-                    } catch (Exception e) {
-                        logger.info("failed to retrieve link information for " + hashedLink);
-                    }
-                }
-
-            }
-        }
-        return allLinks;
-    }
+    public static int MAX_NUM_LINK = 100;
 
     public static String normalizeLink(String link, String baseURL) {
         String[] normLinkComponents = URLParser.parseURL(link);
@@ -189,7 +154,48 @@ public class Topology {
         }
 
 
-        FlameRDD adjacencyList = ctx.readInClusterLinks("pt-crawl");
+        FlameRDD adjacencyList = ctx.fromTable("pt-crawl", r->{
+            HashMap<String, Integer> cache = ctx.getCache();
+            if ((r.get("url") != null) && (r.get("page") != null)) {
+                String content = r.get("page");
+                String source = r.get("url");
+                Pattern pattern = Pattern.compile("<a .*?>", Pattern.DOTALL);
+                Matcher matcher = pattern.matcher(content);
+                String hashedSource = Hasher.hash(source);
+                Set<String> allLinks = new HashSet<>();
+                Set<String> visitLinks = new HashSet<>();
+                visitLinks.add(hashedSource);
+                int counter = 0;
+                Pattern hrefPattern = Pattern.compile("href=\"(.+?)\"");
+                while (matcher.find() && counter < MAX_NUM_LINK) {
+                    String tag = matcher.group(0);
+                    Matcher hrefMatcher = hrefPattern.matcher(tag);
+                    if (hrefMatcher.find()) {
+                        String link = hrefMatcher.group(1);
+                        if (link.isEmpty())
+                            continue;
+                        String normLink = normalizeLink(link, source);
+                        if (normLink == null)
+                            continue;
+                        String hashedLink = Hasher.hash(normLink);
+                        if (!visitLinks.contains(hashedLink)) {
+                            visitLinks.add(hashedLink);
+                            try {
+                                if (cache.containsKey(hashedLink)) {
+                                    allLinks.add(hashedLink);
+                                    counter++;
+                                }
+                            } catch (Exception e) {
+                                logger.info("failed to retrieve link information for " + hashedLink);
+                            }
+                        }
+
+                    }
+                }
+                return String.join(",", allLinks);
+            }
+            return null;
+        });
 
         docIDTable.saveAsTable("pt-docID");
         adjacencyList.saveAsTable("pt-adjacency");

@@ -120,6 +120,11 @@ public class FlameContextImpl implements FlameContext, Serializable{
     }
 
     @Override
+    public HashMap<String, Integer> getCache() {
+        return Coordinator.cache;
+    }
+
+    @Override
     public void output(String s) {
         this.buffer.append(s);
     }
@@ -147,12 +152,6 @@ public class FlameContextImpl implements FlameContext, Serializable{
         byte [] serializedLamb = Serializer.objectToByteArray(lambda);
         String output = getID();
         FlameContextImpl.invokeOperation("/fromTable", tableName, output, serializedLamb, new HashMap<>());
-        return new FlameRDDImpl(output);
-    }
-
-    public FlameRDD readInClusterLinks(String tableName) throws Exception {
-        String output = getID();
-        FlameContextImpl.invokeOperation("/readWithFilter", tableName, output, null, new HashMap<>());
         return new FlameRDDImpl(output);
     }
 

@@ -19,6 +19,7 @@ class Coordinator extends cis5550.generic.Coordinator {
 
   static int nextJobID = 1;
   public static KVSClient kvs;
+  public static HashMap<String, Integer> cache = new HashMap<>();
 
 	public static void main(String args[]) {
 
