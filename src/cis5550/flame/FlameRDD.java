@@ -92,6 +92,8 @@ public interface FlameRDD {
 
   public FlamePairRDD flatMapToPair(StringToPairIterable lambda) throws Exception;
 
+  public FlamePairRDD flatMapToPairBatch(StringToPairIterable lambda) throws Exception;
+
   // mapToPair() should invoke the provided lambda once for each element
   // of the RDD, and should return a PairRDD that contains all the pairs
   // that the lambda returns. The lambda is allowed to return null, and

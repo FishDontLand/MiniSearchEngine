@@ -6,15 +6,16 @@ import cis5550.tools.Logger;
 import cis5550.tools.Partitioner;
 import cis5550.tools.Serializer;
 
+import java.io.Serializable;
 import java.time.LocalDateTime;
 import java.util.*;
 
-public class FlameContextImpl implements FlameContext{
+public class FlameContextImpl implements FlameContext, Serializable{
 
     private static Random random = new Random();
     private static String allchoices = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
 
-    private static int idLen = 10;
+    private static int idLen = 20;
 
     private static Logger logger = Logger.getLogger(FlameContextImpl.class);
     private String jarFileName;

@@ -97,6 +97,14 @@ public class FlameRDDImpl implements FlameRDD{
     }
 
     @Override
+    public FlamePairRDD flatMapToPairBatch(StringToPairIterable lambda) throws Exception {
+        byte [] serializedLamb = Serializer.objectToByteArray(lambda);
+        String outputName = getID();
+        FlameContextImpl.invokeOperation("/rdd/flatMapToPairBatch", name, outputName, serializedLamb, new HashMap<>());
+        return new FlamePairRDDImpl(outputName);
+    }
+
+    @Override
     public FlamePairRDDImpl mapToPair(StringToPair lambda) throws Exception {
         byte [] serializedLamb = Serializer.objectToByteArray(lambda);
         String outputName = getID();

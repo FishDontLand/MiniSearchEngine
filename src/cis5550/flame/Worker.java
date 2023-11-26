@@ -103,6 +103,32 @@ public class Worker extends cis5550.generic.Worker {
             return null;
         });
 
+        post("/rdd/flatMapToPairBatch", (req, res)-> {
+            FlameRDD.StringToPairIterable lamb = (FlameRDD.StringToPairIterable) Serializer.byteArrayToObject(req.bodyAsBytes(), myJAR);
+            KVSClient client = new KVSClient(req.queryParams("kvsCoordinator"));
+            Iterator<Row> allRows = client.scan(req.queryParams("input"), req.queryParams("from"),
+                    req.queryParams("to"));
+            while (allRows.hasNext()) {
+                Row r = allRows.next();
+                Iterable<FlamePair> allPairs = lamb.op(r.get("value"));
+                if (allPairs != null) {
+                    List<Row> output = new LinkedList<>();
+                    for (FlamePair pair : allPairs) {
+                        // all pairs are generated from the same row, so we can't use row name as column name
+                        String newId = getID();
+                        Row row = new Row(KeyEncoder.encode(pair._1()));
+                        row.put(newId, pair._2());
+                        output.add(row);
+                    }
+                    if (!output.isEmpty()) {
+                        client.put(req.queryParams("output"), output);
+                    }
+                }
+
+            }
+            return null;
+        });
+
         post("/pairRdd/flatMapToPair", (req, res) -> {
             FlamePairRDD.PairToPairIterable lamb = (FlamePairRDD.PairToPairIterable) Serializer.byteArrayToObject(req.bodyAsBytes(), myJAR);
             KVSClient client = new KVSClient(req.queryParams("kvsCoordinator"));
@@ -118,6 +144,34 @@ public class Worker extends cis5550.generic.Worker {
                             // all pairs are generated from the same row, so we can't use row name as column name
                             String newId = getID();
                             client.put(req.queryParams("output"), KeyEncoder.encode(pair._1()), newId, pair._2());
+                        }
+                    }
+                }
+            }
+            return null;
+        });
+
+        post("/pairRdd/flatMapToPairBatch", (req, res) -> {
+            FlamePairRDD.PairToPairIterable lamb = (FlamePairRDD.PairToPairIterable) Serializer.byteArrayToObject(req.bodyAsBytes(), myJAR);
+            KVSClient client = new KVSClient(req.queryParams("kvsCoordinator"));
+            Iterator<Row> allRows = client.scan(req.queryParams("input"), req.queryParams("from"),
+                    req.queryParams("to"));
+            while (allRows.hasNext()) {
+                Row r = allRows.next();
+                Set<String> allCols = r.columns();
+                for(String col : allCols) {
+                    Iterable<FlamePair> allPairs = lamb.op(new FlamePair(r.key(), r.get(col)));
+                    if (allPairs != null) {
+                        List<Row> output = new LinkedList<>();
+                        for (FlamePair pair : allPairs) {
+                            // all pairs are generated from the same row, so we can't use row name as column name
+                            String newId = getID();
+                            Row row = new Row(KeyEncoder.encode(pair._1()));
+                            row.put(newId, pair._2());
+                            output.add(row);
+                        }
+                        if (!output.isEmpty()) {
+                            client.put(req.queryParams("output"), output);
                         }
                     }
                 }

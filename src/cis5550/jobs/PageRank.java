@@ -51,7 +51,7 @@ public class PageRank {
 
         while (true) {
             // first iteration
-             transferTable = state.flatMapToPair(pair->{
+             transferTable = state.flatMapToPairBatch(pair->{
                  String hashedUrl = pair._1();
                  String ranksAndURLs = pair._2();
                  int separatorIdx = ranksAndURLs.indexOf(",");
@@ -85,7 +85,7 @@ public class PageRank {
             state.destroy();
             newState.destroy();
 
-            state = prevAndCurStates.flatMapToPair(pair->{
+            state = prevAndCurStates.flatMapToPairBatch(pair->{
                 String url = pair._1();
                 String values = pair._2();
                 int firstCommaIdx = values.indexOf(",");
