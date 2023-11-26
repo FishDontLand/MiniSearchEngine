@@ -2,6 +2,7 @@
 package cis5550.mykvs;
 
 import cis5550.kvs.Row;
+import cis5550.tools.HTTP;
 import cis5550.tools.KeyEncoder;
 import cis5550.tools.Logger;
 import cis5550.webserver.Response;
@@ -20,6 +21,12 @@ public class MyWorker extends cis5550.generic.Worker {
     protected static Map<String, Map<String, Row>> data;
 
     private static Map<String, Map<String, Row>> persistTableCache = new HashMap<>();
+
+    private static Map<String, Map<String, Long>> modifyTime = new HashMap<>();
+
+    private static int colThreashold = 5000;
+
+    private static int periods = 2 * 60 * 1000;
     static String storageDir;
 
     MyWorker() {
@@ -30,6 +37,8 @@ public class MyWorker extends cis5550.generic.Worker {
             data.put(tableName, new HashMap());
             if (tableName.startsWith("pt-")) {
                 (new File(storageDir + File.separator + KeyEncoder.encode(tableName))).mkdirs();
+                persistTableCache.put(tableName, new HashMap<>());
+                modifyTime.put(tableName, new HashMap<>());
             }
         }
 
@@ -64,34 +73,70 @@ public class MyWorker extends cis5550.generic.Worker {
         }
     }
 
-    static synchronized void putRow(String tableName, Row r, boolean append) throws IOException {
-        if (tableName.startsWith("pt-")) {
-            File file = new File(storageDir + File.separator + KeyEncoder.encode(tableName) + File.separator + KeyEncoder.encode(r.key()));
-            FileOutputStream stream = new FileOutputStream(file, append);
-            if (append && file.exists()) {
-                stream.write(getColumnBytes(r));
-            } else {
-                stream.write(r.toByteArray());
+    static synchronized void putRow(String tableName, Row r, boolean dynamicMemory, boolean dump) throws IOException {
+        if (dump) {
+            Map<String, Row> table = persistTableCache.get(tableName);
+            Set<String> allKeys;
+            if (r == null)
+                allKeys = table.keySet();
+            else {
+                allKeys = new HashSet<>();
+                allKeys.add(r.key());
             }
-            stream.close();
-        } else {
-            Map<String, Row> table = data.get(tableName);
-            if (append) {
-                Row existRow = table.get(r.key());
-                if (existRow == null) {
-                    table.put(r.key(), r);
-                } else {
-                    Set<String> allCols = r.columns();
-                    for (String col : allCols) {
-                        existRow.put(col, r.get(col));
-                    }
+            List<String> rowsToRemove = new LinkedList<>();
+            for (String rowName : allKeys) {
+                Row row = table.get(rowName);
+                if (row == null) {
+                    continue;
                 }
+                boolean tooManyCols = table.get(rowName).columns().size() > colThreashold;
+                long lastUpdate = modifyTime.get(tableName).get(row.key());
+                long currentTime = System.currentTimeMillis();
+                boolean infreqRow = (currentTime - lastUpdate) > periods;
+                if (tooManyCols || infreqRow) {
+                    File file = new File(storageDir + File.separator + KeyEncoder.encode(tableName) + File.separator + KeyEncoder.encode(row.key()));
+                    FileOutputStream stream = new FileOutputStream(file, dynamicMemory);
+                    if (dynamicMemory & file.exists()) {
+                        stream.write(getColumnBytes(row));
+                    } else {
+                        stream.write(row.toByteArray());
+                    }
+                    logger.info(rowName + " dumped");
+                    rowsToRemove.add(row.key());
+                }
+            }
 
+            for (String rowName : rowsToRemove) {
+                persistTableCache.get(tableName).remove(rowName);
+                modifyTime.get(tableName).remove(rowName);
+            }
+        } else if (dynamicMemory){
+            Map<String, Row> table;
+            if (tableName.startsWith("pt-"))
+                table = persistTableCache.get(tableName);
+            else
+                table = data.get(tableName);
+
+            Row existRow = table.get(r.key());
+            if (existRow == null) {
+                table.put(r.key(), r);
             } else {
+                Set<String> allCols = r.columns();
+                for (String col : allCols) {
+                    existRow.put(col, r.get(col));
+                }
+            }
+            modifyTime.get(tableName).put(r.key(), System.currentTimeMillis());
+        } else {
+            if (tableName.startsWith("pt-")) {
+                FileOutputStream var2 = new FileOutputStream(storageDir + File.separator + KeyEncoder.encode(tableName) + File.separator + KeyEncoder.encode(r.key()));
+                var2.write(r.toByteArray());
+                var2.close();
+            } else {
+                Map<String, Row> table = data.get(tableName);
                 table.put(r.key(), r);
             }
         }
-
     }
 
     static synchronized byte[] getColumnBytes(Row r)  {
@@ -222,7 +267,7 @@ public class MyWorker extends cis5550.generic.Worker {
                     }
 
                     r.put(col, req.bodyAsBytes());
-                    putRow(table, r, false);
+                    putRow(table, r, false, false);
                     return "OK";
                 }
             } else {
@@ -233,8 +278,6 @@ public class MyWorker extends cis5550.generic.Worker {
 
         Server.put("/data/:table/", (req, res) -> {
             String tableName = req.params("table");
-            String append = req.params("append");
-            String dump = req.params("dump");
             logger.info("Streaming PUT('" + tableName + "')");
             createTableIfNecessary(tableName);
             ByteArrayInputStream stream = new ByteArrayInputStream(req.bodyAsBytes());
@@ -244,20 +287,7 @@ public class MyWorker extends cis5550.generic.Worker {
                 if (r == null) {
                     break;
                 }
-                if (append == null || !append.toLowerCase().equals("true"))
-                    putRow(tableName, r, false);
-                else
-                    putRow(tableName, r, true);
-
-            }
-
-            // if append rows to in memory tables
-            // check if the table
-            if (append != null && append.toLowerCase().equals("true")) {
-                if (dump != null && dump.toLowerCase().equals("true")) {
-
-                }
-
+                putRow(tableName, r, true, false);
             }
             return "OK";
         });
@@ -322,7 +352,7 @@ public class MyWorker extends cis5550.generic.Worker {
                         (new File(storageDir + File.separator + KeyEncoder.encode(req.body()))).mkdirs();
 
                         for(String key : table.keySet()) {
-                            putRow(req.body(), table.get(key), false);
+                            putRow(req.body(), table.get(key), false, false);
                         }
                     }
                 } else {
@@ -506,6 +536,8 @@ public class MyWorker extends cis5550.generic.Worker {
                 return "Row and column keys must both be present and be alphanumeric";
             }
         });
+
+        periodicDumpTables();
     }
 
     static final class KVSException extends Exception {
@@ -517,5 +549,31 @@ public class MyWorker extends cis5550.generic.Worker {
             this.error = errorName;
             this.statusCode = code;
         }
+    }
+
+
+    private static void periodicDumpTables() throws Exception{
+        Thread t = new Thread("dump thread") {
+            @Override
+            public void run() {
+                while(true) {
+                    try {
+                        sleep(periods);
+                    } catch (InterruptedException var2x) {
+                    }
+                    logger.info("Periodic Dump Program starts");
+                    for (String tableName : persistTableCache.keySet()) {
+                        try {
+                            logger.info("dumping table " + tableName);
+                            putRow(tableName, null, true, true);
+                        } catch (Exception e) {
+                            logger.error("failed to dump table " + tableName);
+                            continue;
+                        }
+                    }
+                }
+            }
+        };
+        t.start();
     }
 }

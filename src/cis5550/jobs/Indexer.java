@@ -104,7 +104,7 @@ public class Indexer {
                 allRows.add(r);
             }
 
-            client.put("invertIndex", allRows);
+            client.put("pt-invertIndex", allRows);
             return output;
         });
     }
