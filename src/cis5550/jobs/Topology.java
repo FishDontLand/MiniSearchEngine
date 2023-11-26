@@ -19,7 +19,7 @@ import java.util.regex.Pattern;
 public class Topology {
     private static Logger logger = Logger.getLogger(Topology.class);
     private static int MAX_NUM_LINK = 50;
-    public static Set<String> getAllUrls(KVSClient client, String source, String content) {
+    public static Set<String> getAllUrls(FlameContext ctx, String source, String content) {
         Pattern pattern = Pattern.compile("<a .*?>", Pattern.DOTALL);
         Matcher matcher = pattern.matcher(content);
         String hashedSource = Hasher.hash(source);
@@ -42,7 +42,7 @@ public class Topology {
                 if (!visitLinks.contains(hashedLink)) {
                     visitLinks.add(hashedLink);
                     try {
-                        if (client.existsRow("docID", hashedLink)) {
+                        if (ctx.inCache(hashedLink)) {
                             allLinks.add(hashedLink);
                             counter++;
                         }
@@ -158,10 +158,9 @@ public class Topology {
 
         FlameRDD adjacencyList = ctx.fromTable("pt-crawl", r -> {
             if (r.get("url") != null & r.get("page") != null) {
-                KVSClient client = ctx.getKVS();
                 logger.debug("working on " + r.get("url"));
                 logger.debug("hash code " + Hasher.hash(r.get("url")));
-                Set<String> allUrls = getAllUrls(client, r.get("url"), r.get("page"));
+                Set<String> allUrls = getAllUrls(ctx, r.get("url"), r.get("page"));
                 return Hasher.hash(r.get("url")) + "," + String.join(",", allUrls);
             }
             else
