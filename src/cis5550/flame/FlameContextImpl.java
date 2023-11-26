@@ -120,7 +120,7 @@ public class FlameContextImpl implements FlameContext, Serializable{
     }
 
     @Override
-    public HashMap<String, Integer> getCache() {
+    public HashMap<String, String> getCache() {
         return Coordinator.cache;
     }
 

@@ -63,6 +63,14 @@ public class FlamePairRDDImpl implements FlamePairRDD{
     }
 
     @Override
+    public FlameRDD flatMapBatch(PairToStringIterable lambda) throws Exception {
+        byte [] serializedLamb = Serializer.objectToByteArray(lambda);
+        String outputName = getID();
+        FlameContextImpl.invokeOperation("/pairRdd/flatMapBatch", name, outputName, serializedLamb, new HashMap<>());
+        return new FlameRDDImpl(outputName);
+    }
+
+    @Override
     public void destroy() throws Exception {
         if (this.isDeleted) {
             throw new Exception("This Pair RDD has already been deleted");

@@ -83,6 +83,36 @@ public class Worker extends cis5550.generic.Worker {
            return null;
         });
 
+        post("/pairRdd/flatMapBatch", (req, res) -> {
+            Coordinator.kvs = new KVSClient(req.queryParams("kvsCoordinator"));
+            FlamePairRDD.PairToStringIterable lamb = (FlamePairRDD.PairToStringIterable) Serializer.byteArrayToObject(req.bodyAsBytes(), myJAR);
+            Iterator<Row> allRows = Coordinator.kvs.scan(req.queryParams("input"), req.queryParams("from"), req.queryParams("to"));
+            List<Row> output = new LinkedList<>();
+            while(allRows.hasNext()) {
+                Row r = allRows.next();
+                Set<String> allCols = r.columns();
+                for (String col : allCols) {
+                    Iterable<String> allStr = lamb.op(new FlamePair(r.key(), r.get(col)));
+                    if (allStr != null) {
+                        for (String value : allStr) {
+                            String rowName = getID();
+                            Row outputRow = new Row(rowName);
+                            outputRow.put("value", value);
+                            output.add(outputRow);
+                            if (output.size() > batchSize) {
+                                Coordinator.kvs.put(req.queryParams("output"), output);
+                                output = new LinkedList<>();
+                            }
+                        }
+                    }
+                }
+            }
+            if (!output.isEmpty()) {
+                Coordinator.kvs.put(req.queryParams("output"), output);
+            }
+            return null;
+        });
+
         post("/rdd/flatMapToPair", (req, res)-> {
             FlameRDD.StringToPairIterable lamb = (FlameRDD.StringToPairIterable) Serializer.byteArrayToObject(req.bodyAsBytes(), myJAR);
             Coordinator.kvs = new KVSClient(req.queryParams("kvsCoordinator"));

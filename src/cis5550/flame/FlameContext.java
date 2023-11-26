@@ -8,7 +8,7 @@ import cis5550.kvs.KVSClient;
 public interface FlameContext {
   public KVSClient getKVS();
 
-  public HashMap<String, Integer> getCache();
+  public HashMap<String, String> getCache();
 
   public interface RowToString extends Serializable {
     String op(Row r);
