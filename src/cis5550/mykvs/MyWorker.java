@@ -96,7 +96,7 @@ public class MyWorker extends cis5550.generic.Worker {
                 if (tooManyCols || infreqRow) {
                     File file = new File(storageDir + File.separator + KeyEncoder.encode(tableName) + File.separator + KeyEncoder.encode(row.key()));
                     FileOutputStream stream = new FileOutputStream(file, dynamicMemory);
-                    if (dynamicMemory & file.exists()) {
+                    if (dynamicMemory && file.exists()) {
                         stream.write(getColumnBytes(row));
                     } else {
                         stream.write(row.toByteArray());
