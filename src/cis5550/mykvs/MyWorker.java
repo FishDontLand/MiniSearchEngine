@@ -101,7 +101,7 @@ public class MyWorker extends cis5550.generic.Worker {
                     } else {
                         stream.write(row.toByteArray());
                     }
-                    logger.info(rowName + " dumped");
+                    logger.info(" " + rowName + " dumped");
                     rowsToRemove.add(row.key());
                 }
             }
@@ -553,7 +553,7 @@ public class MyWorker extends cis5550.generic.Worker {
 
 
     private static void periodicDumpTables() throws Exception{
-        Thread t = new Thread("dump thread") {
+        Thread t = new Thread("Data Dumper") {
             @Override
             public void run() {
                 while(true) {
