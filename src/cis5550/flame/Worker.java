@@ -191,23 +191,26 @@ public class Worker extends cis5550.generic.Worker {
             Coordinator.kvs = new KVSClient(req.queryParams("kvsCoordinator"));
             Iterator<Row> allRows = Coordinator.kvs.scan(req.queryParams("input"), req.queryParams("from"),
                     req.queryParams("to"));
+            List<Row> output = new LinkedList<>();
             while (allRows.hasNext()) {
                 Row r = allRows.next();
                 Iterable<FlamePair> allPairs = lamb.op(r.get("value"));
                 if (allPairs != null) {
-                    List<Row> output = new LinkedList<>();
                     for (FlamePair pair : allPairs) {
                         // all pairs are generated from the same row, so we can't use row name as column name
                         String newId = getID();
                         Row row = new Row(KeyEncoder.encode(pair._1()));
                         row.put(newId, pair._2());
                         output.add(row);
-                    }
-                    if (!output.isEmpty()) {
-                        Coordinator.kvs.put(req.queryParams("output"), output);
+                        if (output.size() > batchSize) {
+                            Coordinator.kvs.put(req.queryParams("output"), output);
+                            output = new LinkedList<>();
+                        }
                     }
                 }
-
+            }
+            if (!output.isEmpty()) {
+                Coordinator.kvs.put(req.queryParams("output"), output);
             }
             return null;
         });
@@ -239,25 +242,29 @@ public class Worker extends cis5550.generic.Worker {
             Coordinator.kvs = new KVSClient(req.queryParams("kvsCoordinator"));
             Iterator<Row> allRows = Coordinator.kvs.scan(req.queryParams("input"), req.queryParams("from"),
                     req.queryParams("to"));
+            List<Row> output = new LinkedList<>();
             while (allRows.hasNext()) {
                 Row r = allRows.next();
                 Set<String> allCols = r.columns();
                 for(String col : allCols) {
                     Iterable<FlamePair> allPairs = lamb.op(new FlamePair(r.key(), r.get(col)));
                     if (allPairs != null) {
-                        List<Row> output = new LinkedList<>();
                         for (FlamePair pair : allPairs) {
                             // all pairs are generated from the same row, so we can't use row name as column name
                             String newId = getID();
                             Row row = new Row(KeyEncoder.encode(pair._1()));
                             row.put(newId, pair._2());
                             output.add(row);
-                        }
-                        if (!output.isEmpty()) {
-                            Coordinator.kvs.put(req.queryParams("output"), output);
+                            if (output.size() > batchSize) {
+                                Coordinator.kvs.put(req.queryParams("output"), output);
+                                output = new LinkedList<>();
+                            }
                         }
                     }
                 }
+            }
+            if (!output.isEmpty()) {
+                Coordinator.kvs.put(req.queryParams("output"), output);
             }
             return null;
         });
