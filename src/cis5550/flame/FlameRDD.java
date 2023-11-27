@@ -104,6 +104,8 @@ public interface FlameRDD {
 
   public FlamePairRDD mapToPair(StringToPair lambda) throws Exception;
 
+  public FlamePairRDD mapToPairBatch(StringToPair lambda) throws Exception;
+
   // ----------------------- EXTRA CREDIT ITEMS ---------------------------
 
   // intersection() should return an RDD that contains only elements 

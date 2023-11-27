@@ -104,17 +104,17 @@ public class Topology {
     public static void run(FlameContext ctx, String[] args) throws Exception {
 
         // first get docID
-        FlameRDD urlRDD = ctx.fromTable("pt-crawl", r -> {
-            if (r.get("url") != null & r.get("page") != null) {
+        FlameRDD urlRDD = ctx.fromTableBatch("pt-crawl", r -> {
+            if (r.get("url") != null && r.get("page") != null) {
                 return r.get("url");
             }
             else
                 return null;
         });
 
-        FlamePairRDD docIDTable = urlRDD.mapToPair(r-> {
+        FlamePairRDD docIDTable = urlRDD.mapToPairBatch(r-> {
             return new FlamePair(Hasher.hash(r), r);
-        }).foldByKey("", (arg, s) -> {
+        }).foldByKeyBatch("", (arg, s) -> {
             return arg.isEmpty() ? s : arg;
         });
 
