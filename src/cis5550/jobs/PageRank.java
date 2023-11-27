@@ -34,11 +34,11 @@ public class PageRank {
         int iters = 1;
 
         FlameRDD allDocs = ctx.fromTable("pt-docID", r-> {
-            return "";
+            return "1";
         });
 
         String totalNum = allDocs.fold("0", (agg, value)->{
-            return String.valueOf(Integer.valueOf(agg) + 1);
+            return String.valueOf(Integer.valueOf(agg) + Integer.valueOf(value));
         });
 
         ctx.getKVS().put("pt-summary", "pageNum", "value", totalNum);
