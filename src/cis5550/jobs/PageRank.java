@@ -19,32 +19,26 @@ public class PageRank {
         if (args.length == 2)
             percentage = Double.valueOf(args[1]);
 
-        FlameRDD allURLs = ctx.fromTable("pt-adjacency", r -> {
-            // each word only corresponds to one list of urls, so the name has -0 at the end;
-            return r.key() + "," + r.get("value");
+        FlamePairRDD allURLs = ctx.readTableAsFlamePair("pt-adjacency", r -> {
+            return r.get("value");
         });
 
-        FlamePairRDD state = allURLs.mapToPair(s->{
-            int separatorIdx = s.indexOf(",");
-            String url = s.substring(0, separatorIdx);
-            int secondSeparatorIdx = s.indexOf(",", separatorIdx + 1);
-            String links = s.substring(secondSeparatorIdx + 1);
-            return new FlamePair(url, "1.0,1.0," + links);
+        FlamePairRDD state = allURLs.mapBatch(s->{
+            return "1.0,1.0," + s;
         });
 
         // define variables to be used in iterations
         FlamePairRDD transferTable;
+        FlamePairRDD newRank;
         FlamePairRDD newState;
-        FlamePairRDD prevAndCurStates;
         int iters = 1;
-        FlameRDD counts = state.flatMap(pair -> {
-            List<String > output = new LinkedList<>();
-            output.add("1");
-            return output;
+
+        FlameRDD allDocs = ctx.fromTable("pt-docID", r-> {
+            return "";
         });
 
-        String totalNum = counts.fold("0", (agg, value)->{
-            return String.valueOf(Integer.valueOf(agg) + Integer.valueOf(value));
+        String totalNum = allDocs.fold("0", (agg, value)->{
+            return String.valueOf(Integer.valueOf(agg) + 1);
         });
 
         ctx.getKVS().put("pt-summary", "pageNum", "value", totalNum);
@@ -54,12 +48,11 @@ public class PageRank {
              transferTable = state.flatMapToPairBatch(pair->{
                  String hashedUrl = pair._1();
                  String ranksAndURLs = pair._2();
-                 int separatorIdx = ranksAndURLs.indexOf(",");
-                 double curRank = Double.valueOf(ranksAndURLs.substring(0, separatorIdx));
-                 String prevRankAndURLs = ranksAndURLs.substring(separatorIdx + 1);
-                 separatorIdx = prevRankAndURLs.indexOf(",");
-//                     double prevRank = Double.valueOf(prevRankAndURLs.substring(0, separatorIdx));
-                 String urls = prevRankAndURLs.substring(separatorIdx + 1);
+                 int valueSeparatorIdx = ranksAndURLs.indexOf(",");
+                 double curRank = Double.valueOf(ranksAndURLs.substring(0, valueSeparatorIdx));
+                 String prevRankAndURLs = ranksAndURLs.substring(valueSeparatorIdx + 1);
+                 valueSeparatorIdx = prevRankAndURLs.indexOf(",");
+                 String urls = prevRankAndURLs.substring(valueSeparatorIdx + 1);
                  List<FlamePair> contributions = new LinkedList<>();
                  if (!urls.isEmpty()) {
                      String[] urlArr = urls.split(",");
@@ -73,34 +66,41 @@ public class PageRank {
             });
 
             // step 5: aggregate
-            newState = transferTable.foldByKey("0.0", (agg, value)->{
+            newRank = transferTable.foldByKeyBatch("0.0", (agg, value)->{
                 return String.valueOf(Double.valueOf(agg) + Double.valueOf(value));
             });
 
             transferTable.destroy();
 
             // step 6: update
-            prevAndCurStates = state.join(newState);
+            state.append(newRank);
+            newRank.destroy();
+
+            newState = ctx.readTableAsFlamePair(state.getName(), r->{
+                return r.key() + "," + r.get("value") + "," + r.get("other-aggregatedValue");
+            });
 
             state.destroy();
-            newState.destroy();
 
-            state = prevAndCurStates.flatMapToPairBatch(pair->{
-                String url = pair._1();
-                String values = pair._2();
+            state = newState.mapBatch(s->{
+                int keyValueSep = s.indexOf(",");
+
+
+                String url = s.substring(0, keyValueSep);
+                String values = s.substring(keyValueSep + 1);
+
                 int firstCommaIdx = values.indexOf(",");
                 int lastCommaIdx = values.lastIndexOf(",");
                 int secondCommaIdx = values.indexOf(",", firstCommaIdx + 1);
+
                 String prevRank = values.substring(0, firstCommaIdx);
-                String newRank = values.substring(lastCommaIdx + 1);
+                String newPageRank = values.substring(lastCommaIdx + 1);
                 String links = values.substring(secondCommaIdx + 1, lastCommaIdx);
-                newRank = String.valueOf(Double.valueOf(newRank) + 0.15);
-                List<FlamePair> output = new LinkedList<>();
-                output.add(new FlamePair(url, newRank + "," + prevRank + ","  + links));
-                return output;
+                newPageRank = String.valueOf(Double.valueOf(newPageRank) + 0.15);
+                return newPageRank + "," + prevRank + ","  + links;
             });
 
-            prevAndCurStates.destroy();
+            newState.destroy();
 
 
             FlameRDD converged = state.flatMap(pair -> {

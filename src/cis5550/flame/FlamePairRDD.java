@@ -65,11 +65,14 @@ public interface FlamePairRDD {
 
   public FlamePairRDD flatMapToPairBatch(PairToPairIterable lambda) throws Exception;
 
+  public FlamePairRDD mapBatch(FlameRDD.StringToString lambda) throws Exception;
+
   // join() joins the current PairRDD A with another PairRDD B. Suppose A contains
   // a pair (k,v_A) and B contains a pair (k,v_B). Then the result should contain
   // a pair (k,v_A+","+v_B).
 
 	public FlamePairRDD join(FlamePairRDD other) throws Exception;
+  public void append(FlamePairRDD other) throws Exception;
 
   // This method should return a new PairRDD that contains, for each key k that exists 
   // in either the original RDD or in R, a pair (k,"[X],[Y]"), where X and Y are 

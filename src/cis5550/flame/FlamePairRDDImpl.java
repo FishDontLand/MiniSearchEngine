@@ -82,6 +82,14 @@ public class FlamePairRDDImpl implements FlamePairRDD{
     }
 
     @Override
+    public FlamePairRDD mapBatch(FlameRDD.StringToString lambda) throws Exception {
+        byte [] serializedLamb = Serializer.objectToByteArray(lambda);
+        String outputName = getID();
+        FlameContextImpl.invokeOperation("/pairRdd/mapBatch", name, outputName, serializedLamb, new HashMap<>());
+        return new FlamePairRDDImpl(outputName);
+    }
+
+    @Override
     public void destroy() throws Exception {
         if (this.isDeleted) {
             throw new Exception("This Pair RDD has already been deleted");
@@ -104,6 +112,13 @@ public class FlamePairRDDImpl implements FlamePairRDD{
         String outputName = getID();
         FlameContextImpl.invokeOperation("/pairRdd/flatMapToPairBatch", name, outputName, serializedLamb, new HashMap<>());
         return new FlamePairRDDImpl(outputName);
+    }
+
+    @Override
+    public void append(FlamePairRDD other) throws Exception {
+        Map<String, String> config = new HashMap<>();
+        config.put("other", other.getName());
+        FlameContextImpl.invokeOperation("/pairRdd/append", name, null, null, config);
     }
 
     @Override

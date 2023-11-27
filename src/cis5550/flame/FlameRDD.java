@@ -86,13 +86,15 @@ public interface FlameRDD {
 
 	public FlameRDD flatMap(StringToIterable lambda) throws Exception;
 
+    public FlameRDD mapBatch(StringToString lambda) throws Exception;
+
   // flatMapToPair() is analogous to flatMap(), except that the lambda
   // returns pairs instead of strings, and tha tthe output is a PairRDD
   // instead of a normal RDD.
 
   public FlamePairRDD flatMapToPair(StringToPairIterable lambda) throws Exception;
 
-  public FlamePairRDD flatMapToPairBatch(StringToPairIterable lambda) throws Exception;
+//  public FlamePairRDD flatMapToPairBatch(StringToPairIterable lambda) throws Exception;
 
   // mapToPair() should invoke the provided lambda once for each element
   // of the RDD, and should return a PairRDD that contains all the pairs
@@ -146,4 +148,5 @@ public interface FlameRDD {
   // extra credit on HW7 and should return 'null' if you did not do this EC.
 
   public FlameRDD mapPartitions(IteratorToIterator lambda) throws Exception;
+  public String getName();
 }

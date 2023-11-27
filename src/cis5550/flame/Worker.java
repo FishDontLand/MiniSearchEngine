@@ -63,6 +63,34 @@ public class Worker extends cis5550.generic.Worker {
             return null;
         });
 
+        post("/rdd/mapBatch", (req, res) -> {
+            String from = req.queryParams("from");
+            String to = req.queryParams("to");
+            Coordinator.kvs = new KVSClient(req.queryParams("kvsCoordinator"));
+            FlameRDD.StringToString lamb = (FlameRDD.StringToString) Serializer.byteArrayToObject(req.bodyAsBytes(), myJAR);
+            Iterator<Row> allRows = Coordinator.kvs.scan(req.queryParams("input"), from, to);
+            String outputTable = req.queryParams("output");
+            List<Row> output = new LinkedList<>();
+            while(allRows.hasNext()) {
+                Row r = allRows.next();
+                Row outputRow = new Row(r.key());
+                String result = lamb.op(r.get("value"));
+                outputRow.put("value", result);
+                output.add(outputRow);
+                if (output.size() > batchSize) {
+                    Coordinator.kvs.put(outputTable, output);
+                    output = new LinkedList<>();
+                }
+            }
+            if (!output.isEmpty()) {
+                Coordinator.kvs.put(outputTable, output);
+            }
+            return null;
+        });
+
+
+
+
         post("/pairRdd/flatMap", (req, res) -> {
            Coordinator.kvs = new KVSClient(req.queryParams("kvsCoordinator"));
            FlamePairRDD.PairToStringIterable lamb = (FlamePairRDD.PairToStringIterable) Serializer.byteArrayToObject(req.bodyAsBytes(), myJAR);
@@ -105,6 +133,31 @@ public class Worker extends cis5550.generic.Worker {
                             }
                         }
                     }
+                }
+            }
+            if (!output.isEmpty()) {
+                Coordinator.kvs.put(req.queryParams("output"), output);
+            }
+            return null;
+        });
+
+        post("/pairRdd/mapBatch", (req, res) -> {
+            Coordinator.kvs = new KVSClient(req.queryParams("kvsCoordinator"));
+            FlameRDD.StringToString lamb = (FlameRDD.StringToString) Serializer.byteArrayToObject(req.bodyAsBytes(), myJAR);
+            Iterator<Row> allRows = Coordinator.kvs.scan(req.queryParams("input"), req.queryParams("from"), req.queryParams("to"));
+            List<Row> output = new LinkedList<>();
+            while(allRows.hasNext()) {
+                Row r = allRows.next();
+                Row outputRow = new Row(r.key());
+                Set<String> allCols = r.columns();
+                for (String col : allCols) {
+                    String newValue = lamb.op(r.get(col));
+                    outputRow.put(col, newValue);
+                }
+                output.add(outputRow);
+                if (output.size() > batchSize) {
+                    Coordinator.kvs.put(req.queryParams("output"), output);
+                    output = new LinkedList<>();
                 }
             }
             if (!output.isEmpty()) {
@@ -450,6 +503,31 @@ public class Worker extends cis5550.generic.Worker {
                         }
                     }
                 }
+            }
+            return null;
+        });
+
+        post("/pairRdd/append", (req, res)-> {
+            Coordinator.kvs = new KVSClient(req.queryParams("kvsCoordinator"));
+            String input = req.queryParams("input");
+            String other = req.queryParams("other");
+            Iterator<Row> allRows = Coordinator.kvs.scan(other, req.queryParams("from"),
+                    req.queryParams("to"));
+           List<Row> output = new LinkedList<>();
+            while(allRows.hasNext()) {
+               Row r = allRows.next();
+               Row outputRow = new Row(r.key());
+               for (String s : r.columns()) {
+                   outputRow.put("other-" + s, r.get(s));
+               }
+               output.add(outputRow);
+               if (output.size() > batchSize) {
+                   Coordinator.kvs.put(input, output);
+                   output = new LinkedList<>();
+               }
+           }
+            if (!output.isEmpty()) {
+                Coordinator.kvs.put(input, output);
             }
             return null;
         });

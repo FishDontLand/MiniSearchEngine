@@ -89,6 +89,14 @@ public class FlameRDDImpl implements FlameRDD{
     }
 
     @Override
+    public FlameRDD mapBatch(StringToString lambda) throws Exception {
+        byte [] serializedLamb = Serializer.objectToByteArray(lambda);
+        String outputName = getID();
+        FlameContextImpl.invokeOperation("/rdd/map", name, outputName, serializedLamb, new HashMap<>());
+        return new FlameRDDImpl(outputName);
+    }
+
+    @Override
     public FlamePairRDD flatMapToPair(StringToPairIterable lambda) throws Exception {
         byte [] serializedLamb = Serializer.objectToByteArray(lambda);
         String outputName = getID();
@@ -96,13 +104,13 @@ public class FlameRDDImpl implements FlameRDD{
         return new FlamePairRDDImpl(outputName);
     }
 
-    @Override
-    public FlamePairRDD flatMapToPairBatch(StringToPairIterable lambda) throws Exception {
-        byte [] serializedLamb = Serializer.objectToByteArray(lambda);
-        String outputName = getID();
-        FlameContextImpl.invokeOperation("/rdd/flatMapToPairBatch", name, outputName, serializedLamb, new HashMap<>());
-        return new FlamePairRDDImpl(outputName);
-    }
+//    @Override
+//    public FlamePairRDD flatMapToPairBatch(StringToPairIterable lambda) throws Exception {
+//        byte [] serializedLamb = Serializer.objectToByteArray(lambda);
+//        String outputName = getID();
+//        FlameContextImpl.invokeOperation("/rdd/flatMapToPairBatch", name, outputName, serializedLamb, new HashMap<>());
+//        return new FlamePairRDDImpl(outputName);
+//    }
 
     @Override
     public FlamePairRDDImpl mapToPair(StringToPair lambda) throws Exception {
@@ -169,5 +177,10 @@ public class FlameRDDImpl implements FlameRDD{
         byte [] serializedLamb = Serializer.objectToByteArray(lambda);
         FlameContextImpl.invokeOperation("/rdd/mapPartitions", name, outputName, serializedLamb, new HashMap<>());
         return new FlameRDDImpl(outputName);
+    }
+
+    @Override
+    public String getName() {
+        return name;
     }
 }
