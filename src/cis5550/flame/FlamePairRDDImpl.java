@@ -64,6 +64,11 @@ public class FlamePairRDDImpl implements FlamePairRDD{
         Coordinator.kvs.rename(name, tableNameArg);
         this.name = tableNameArg;
     }
+    @Override
+    public void saveToTableEnd(String tableNameArg) throws Exception {
+        Coordinator.kvs.saveTo(name, tableNameArg);
+        this.name = tableNameArg;
+    }
 
     @Override
     public FlameRDD flatMap(PairToStringIterable lambda) throws Exception {

@@ -26,7 +26,7 @@ public class MyWorker extends cis5550.generic.Worker {
 
     static String storageDir;
 
-    static int threshold = 100000;
+    static int threshold = 200000;
 
     MyWorker() {
     }
@@ -364,6 +364,40 @@ public class MyWorker extends cis5550.generic.Worker {
 
                 return "OK";
             }
+        });
+
+        Server.put("/saveTo/:table/", (req, res)-> {
+            String currentTable = req.params("table");
+            logger.info("SAVETOEND('" + currentTable + "' -> '" + req.body() + "')");
+            if (currentTable.startsWith("pt-") || !req.body().startsWith("pt-")) {
+                res.status(400, "Can only save a in memory table to the end of a persistent table");
+                return "Can only save a in memory table to the end of a persistent table";
+            }
+
+            if (data.get(currentTable) == null) {
+                res.status(404, "Not found");
+                return "Table '" + currentTable + "' not found";
+            }
+
+            File ptTable = new File(storageDir + File.separator + KeyEncoder.encode(req.body()));
+            if (!ptTable.exists()) {
+                res.status(404, "Not found");
+                return "Table '" + currentTable + "' not found";
+            }
+
+            Map<String, Row> table = data.get(currentTable);
+            data.remove(currentTable);
+            for (Row r : table.values()) {
+                File file = new File(storageDir + File.separator + KeyEncoder.encode(req.body()) + File.separator + KeyEncoder.encode(r.key()));
+                boolean fileExists = file.exists();
+                if (fileExists) {
+                    FileOutputStream stream = new FileOutputStream(file, true);
+                    stream.write(getColumnBytes(r));
+                } else {
+                    continue;
+                }
+            }
+            return "OK";
         });
 
         Server.get("/tables", (req, res) -> {

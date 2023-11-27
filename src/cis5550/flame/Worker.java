@@ -20,7 +20,7 @@ public class Worker extends cis5550.generic.Worker {
     public static int seqLen = 6;
     private static Logger logger = Logger.getLogger(Worker.class);
 
-    private static int batchSize = 1000;
+    private static int batchSize = 3000;
 
 
 	public static void main(String args[]) {

@@ -218,6 +218,20 @@ public class KVSClient implements KVS {
     return result;
   }
 
+  public void saveTo(String currentTableName, String tableToSave) throws IOException {
+    if (!haveWorkers)
+      downloadWorkers();
+
+    boolean result = true;
+    for (WorkerEntry w : workers) {
+      try {
+        byte[] response = HTTP.doRequest("PUT", "http://"+w.address+"/saveTo/"+ URLEncoder.encode(currentTableName, "UTF-8")+"/", tableToSave.getBytes()).body();
+        String res = new String(response);
+        result &= res.equals("OK");
+      } catch (Exception e) {}
+    }
+  }
+
   public void delete(String oldTableName) throws IOException {
     if (!haveWorkers)
       downloadWorkers();
@@ -265,7 +279,7 @@ public class KVSClient implements KVS {
     }
   }
 
-  public void put(String tableName, List<Row> allRows) throws IOException {
+  public void put(String tableName, Iterable<Row> allRows) throws IOException {
     if (!haveWorkers)
       downloadWorkers();
 

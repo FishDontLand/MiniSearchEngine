@@ -115,13 +115,14 @@ public class Indexer {
 
             return output;
         });
+
         ctx.getKVS().dump("pt-invertIndex");
 
 
         FlamePairRDD wordCount = wordURLRdd.foldByKeyBatch("0", (agg, s)-> {
-            return String.valueOf(Integer.valueOf(agg) + 1);
+            return String.format("%07d", Integer.valueOf(agg) + 1);
         });
 
-        wordCount.saveAsTable("pt-wordCount");
+        wordCount.saveToTableEnd("pt-invertIndex");
     }
 }
