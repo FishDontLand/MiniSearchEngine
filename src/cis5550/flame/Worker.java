@@ -20,7 +20,7 @@ public class Worker extends cis5550.generic.Worker {
     public static int seqLen = 6;
     private static Logger logger = Logger.getLogger(Worker.class);
 
-    private static int batchSize = 3000;
+    private static int batchSize = 2000;
 
 
 	public static void main(String args[]) {
@@ -78,12 +78,12 @@ public class Worker extends cis5550.generic.Worker {
                 outputRow.put("value", result);
                 output.add(outputRow);
                 if (output.size() > batchSize) {
-                    Coordinator.kvs.put(outputTable, output);
+                    Coordinator.kvs.put(outputTable, output, false);
                     output = new LinkedList<>();
                 }
             }
             if (!output.isEmpty()) {
-                Coordinator.kvs.put(outputTable, output);
+                Coordinator.kvs.put(outputTable, output, false);
             }
             return null;
         });
@@ -128,7 +128,7 @@ public class Worker extends cis5550.generic.Worker {
                             outputRow.put("value", value);
                             output.add(outputRow);
                             if (output.size() > batchSize) {
-                                Coordinator.kvs.put(req.queryParams("output"), output);
+                                Coordinator.kvs.put(req.queryParams("output"), output, false);
                                 output = new LinkedList<>();
                             }
                         }
@@ -136,7 +136,7 @@ public class Worker extends cis5550.generic.Worker {
                 }
             }
             if (!output.isEmpty()) {
-                Coordinator.kvs.put(req.queryParams("output"), output);
+                Coordinator.kvs.put(req.queryParams("output"), output, false);
             }
             return null;
         });
@@ -156,12 +156,12 @@ public class Worker extends cis5550.generic.Worker {
                 }
                 output.add(outputRow);
                 if (output.size() > batchSize) {
-                    Coordinator.kvs.put(req.queryParams("output"), output);
+                    Coordinator.kvs.put(req.queryParams("output"), output, false);
                     output = new LinkedList<>();
                 }
             }
             if (!output.isEmpty()) {
-                Coordinator.kvs.put(req.queryParams("output"), output);
+                Coordinator.kvs.put(req.queryParams("output"), output, false);
             }
             return null;
         });
@@ -203,14 +203,14 @@ public class Worker extends cis5550.generic.Worker {
                         row.put(newId, pair._2());
                         output.add(row);
                         if (output.size() > batchSize) {
-                            Coordinator.kvs.put(req.queryParams("output"), output);
+                            Coordinator.kvs.put(req.queryParams("output"), output, false);
                             output = new LinkedList<>();
                         }
                     }
                 }
             }
             if (!output.isEmpty()) {
-                Coordinator.kvs.put(req.queryParams("output"), output);
+                Coordinator.kvs.put(req.queryParams("output"), output, false);
             }
             return null;
         });
@@ -256,7 +256,7 @@ public class Worker extends cis5550.generic.Worker {
                             row.put(newId, pair._2());
                             output.add(row);
                             if (output.size() > batchSize) {
-                                Coordinator.kvs.put(req.queryParams("output"), output);
+                                Coordinator.kvs.put(req.queryParams("output"), output, false);
                                 output = new LinkedList<>();
                             }
                         }
@@ -264,7 +264,46 @@ public class Worker extends cis5550.generic.Worker {
                 }
             }
             if (!output.isEmpty()) {
-                Coordinator.kvs.put(req.queryParams("output"), output);
+                Coordinator.kvs.put(req.queryParams("output"), output, false);
+            }
+            return null;
+        });
+
+        post("/pairRdd/aggregateToPairBatch", (req, res) -> {
+            FlamePairRDD.PairToPairIterable lamb = (FlamePairRDD.PairToPairIterable) Serializer.byteArrayToObject(req.bodyAsBytes(), myJAR);
+            Coordinator.kvs = new KVSClient(req.queryParams("kvsCoordinator"));
+            Iterator<Row> allRows = Coordinator.kvs.scan(req.queryParams("input"), req.queryParams("from"),
+                    req.queryParams("to"));
+            Map<String, Row> output = new HashMap<>();
+            while (allRows.hasNext()) {
+                Row r = allRows.next();
+                Set<String> allCols = r.columns();
+                for(String col : allCols) {
+                    Iterable<FlamePair> allPairs = lamb.op(new FlamePair(r.key(), r.get(col)));
+                    if (allPairs != null) {
+                        for (FlamePair pair : allPairs) {
+                            // all pairs are generated from the same row, so we can't use row name as column name
+                            String aggCol = "aggregatedValue";
+                            String rowName = KeyEncoder.encode(pair._1());
+                            if (output.containsKey(rowName)) {
+                                int agg = Integer.valueOf(output.get(rowName).get("aggregatedValue"));
+                                agg += Integer.valueOf(pair._2());
+                                output.get(rowName).put(aggCol, String.valueOf(agg));
+                            } else {
+                                Row outputRow = new Row(rowName);
+                                outputRow.put(aggCol, pair._2());
+                                output.put(rowName, outputRow);
+                            }
+                            if (output.size() > batchSize) {
+                                Coordinator.kvs.put(req.queryParams("output"), output.values(), true);
+                                output = new HashMap<>();
+                            }
+                        }
+                    }
+                }
+            }
+            if (!output.isEmpty()) {
+                Coordinator.kvs.put(req.queryParams("output"), output.values(), true);
             }
             return null;
         });
@@ -295,12 +334,12 @@ public class Worker extends cis5550.generic.Worker {
                 outputRow.put(r.key(), pair._2());
                 output.add(outputRow);
                 if (output.size() > batchSize) {
-                    Coordinator.kvs.put(req.queryParams("output"), output);
+                    Coordinator.kvs.put(req.queryParams("output"), output, false);
                     output = new LinkedList<>();
                 }
             }
             if (!output.isEmpty()) {
-                Coordinator.kvs.put(req.queryParams("output"), output);
+                Coordinator.kvs.put(req.queryParams("output"), output, false);
             }
             return null;
         });
@@ -366,12 +405,12 @@ public class Worker extends cis5550.generic.Worker {
                 outputRow.put("aggregatedValue", accumulator);
                 output.add(outputRow);
                 if (output.size() > batchSize) {
-                    Coordinator.kvs.put(req.queryParams("output"), output);
+                    Coordinator.kvs.put(req.queryParams("output"), output, false);
                     output = new LinkedList<>();
                 }
             }
             if (!output.isEmpty()) {
-                Coordinator.kvs.put(req.queryParams("output"), output);
+                Coordinator.kvs.put(req.queryParams("output"), output, false);
             }
             return null;
         });
@@ -481,14 +520,14 @@ public class Worker extends cis5550.generic.Worker {
                     outputRow.put("value", value);
                     output.add(outputRow);
                     if (output.size() > batchSize) {
-                        Coordinator.kvs.put(req.queryParams("output"), output);
+                        Coordinator.kvs.put(req.queryParams("output"), output, false);
                         output = new LinkedList<>();
                     }
                 }
 
             }
             if (!output.isEmpty()) {
-                Coordinator.kvs.put(req.queryParams("output"), output);
+                Coordinator.kvs.put(req.queryParams("output"), output, false);
             }
             return null;
         });
@@ -552,12 +591,12 @@ public class Worker extends cis5550.generic.Worker {
                }
                output.add(outputRow);
                if (output.size() > batchSize) {
-                   Coordinator.kvs.put(input, output);
+                   Coordinator.kvs.put(input, output, false);
                    output = new LinkedList<>();
                }
            }
             if (!output.isEmpty()) {
-                Coordinator.kvs.put(input, output);
+                Coordinator.kvs.put(input, output, false);
             }
             return null;
         });

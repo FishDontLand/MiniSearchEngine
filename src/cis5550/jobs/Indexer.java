@@ -52,7 +52,7 @@ public class Indexer {
         Set<String> blackListSet = new HashSet<String>(Arrays.asList(blackList));
 
         // step2
-        FlamePairRDD wordURLRdd = urlPageRdd.flatMapToPairBatch(pair -> {
+        FlamePairRDD countByWord = urlPageRdd.aggregateToPairBatch(pair -> {
             KVSClient client = ctx.getKVS();
             HashMap<String, String> cache = ctx.getCache();
             String urlId = pair._1();
@@ -108,21 +108,21 @@ public class Indexer {
                 String value = pageRank + ":" + wordCount + ":" + buffer.toString();
                 r.put(urlId, value);
                 allRows.add(r);
-                output.add(new FlamePair(word, ""));
+                output.add(new FlamePair(word, "1"));
             }
 
-            client.put("pt-invertIndex", allRows);
+            client.put("pt-invertIndex", allRows, false);
 
             return output;
         });
 
-        ctx.getKVS().dump("pt-invertIndex");
+        ctx.getKVS().flush("pt-invertIndex");
 
 
-        FlamePairRDD wordCount = wordURLRdd.foldByKeyBatch("0", (agg, s)-> {
-            return String.format("%07d", Integer.valueOf(agg) + 1);
-        });
+//        FlamePairRDD wordCount = wordURLRdd.foldByKeyBatch("0", (agg, s)-> {
+//            return String.format("%07d", Integer.valueOf(agg) + 1);
+//        });
 
-        wordCount.saveToTableEnd("pt-invertIndex");
+        countByWord.saveToTableEnd("pt-invertIndex");
     }
 }

@@ -120,6 +120,14 @@ public class FlamePairRDDImpl implements FlamePairRDD{
     }
 
     @Override
+    public FlamePairRDD aggregateToPairBatch(PairToPairIterable lambda) throws Exception {
+        byte [] serializedLamb = Serializer.objectToByteArray(lambda);
+        String outputName = getID();
+        FlameContextImpl.invokeOperation("/pairRdd/aggregateToPairBatch", name, outputName, serializedLamb, new HashMap<>());
+        return new FlamePairRDDImpl(outputName);
+    }
+
+    @Override
     public void append(FlamePairRDD other) throws Exception {
         Map<String, String> config = new HashMap<>();
         config.put("other", other.getName());

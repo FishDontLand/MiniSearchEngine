@@ -26,7 +26,7 @@ public class MyWorker extends cis5550.generic.Worker {
 
     static String storageDir;
 
-    static int threshold = 200000;
+    static int threshold = 300000;
 
     MyWorker() {
     }
@@ -73,7 +73,7 @@ public class MyWorker extends cis5550.generic.Worker {
         }
     }
 
-    static synchronized void putRow(String tableName, Row r, boolean dynamicMemory) throws IOException {
+    static synchronized void putRow(String tableName, Row r, boolean dynamicMemory, boolean count) throws IOException {
        if (dynamicMemory) {
            Map<String, Row> table;
            if (tableName.startsWith("pt-")) {
@@ -90,9 +90,15 @@ public class MyWorker extends cis5550.generic.Worker {
                if (existRow == null) {
                    table.put(r.key(), r);
                } else {
-                   Set<String> allCols = r.columns();
-                   for (String col : allCols) {
-                       existRow.put(col, r.get(col));
+                   if (count){
+                       int agg = Integer.valueOf(existRow.get("aggregatedValue"));
+                       agg += Integer.valueOf(r.get("aggregatedValue"));
+                       existRow.put("aggregatedValue", String.valueOf(agg));
+                   } else {
+                       Set<String> allCols = r.columns();
+                       for (String col : allCols) {
+                           existRow.put(col, r.get(col));
+                       }
                    }
                }
            }
@@ -263,7 +269,7 @@ public class MyWorker extends cis5550.generic.Worker {
                     }
 
                     r.put(col, req.bodyAsBytes());
-                    putRow(table, r, false);
+                    putRow(table, r, false, false);
                     return "OK";
                 }
             } else {
@@ -272,9 +278,11 @@ public class MyWorker extends cis5550.generic.Worker {
             }
         });
 
-        Server.put("/data/:table/", (req, res) -> {
+        Server.put("/data/:table", (req, res) -> {
             String tableName = req.params("table");
-            logger.info("Streaming PUT('" + tableName + "')");
+            String count = req.queryParams("count");
+            boolean doCount = count != null && count.equals("true");
+            logger.info("Streaming COUNT BY KEY('" + tableName + "')");
             createTableIfNecessary(tableName, true);
             ByteArrayInputStream stream = new ByteArrayInputStream(req.bodyAsBytes());
 
@@ -283,7 +291,7 @@ public class MyWorker extends cis5550.generic.Worker {
                 if (r == null) {
                     break;
                 }
-                putRow(tableName, r, true);
+                putRow(tableName, r, true, doCount);
             }
             return "OK";
         });
@@ -291,7 +299,7 @@ public class MyWorker extends cis5550.generic.Worker {
         Server.put("/dump", (req, res) -> {
            String tableName = req.queryParams("table");
             logger.info("Streaming DUMP('" + tableName + "')");
-            putRow(tableName, null, true);
+            putRow(tableName, null, true, false);
             return "OK";
         });
 
@@ -355,7 +363,7 @@ public class MyWorker extends cis5550.generic.Worker {
                         (new File(storageDir + File.separator + KeyEncoder.encode(req.body()))).mkdirs();
 
                         for(String key : table.keySet()) {
-                            putRow(req.body(), table.get(key), false);
+                            putRow(req.body(), table.get(key), false, false);
                         }
                     }
                 } else {

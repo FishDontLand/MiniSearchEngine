@@ -66,6 +66,8 @@ public interface FlamePairRDD {
 
   public FlamePairRDD flatMapToPairBatch(PairToPairIterable lambda) throws Exception;
 
+  public FlamePairRDD aggregateToPairBatch(PairToPairIterable lambda) throws Exception;
+
   public FlamePairRDD mapBatch(FlameRDD.StringToString lambda) throws Exception;
 
   // join() joins the current PairRDD A with another PairRDD B. Suppose A contains

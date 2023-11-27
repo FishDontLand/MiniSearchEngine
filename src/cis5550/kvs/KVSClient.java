@@ -263,7 +263,7 @@ public class KVSClient implements KVS {
     put(tableName, row, column,value.getBytes());
   }
 
-  public void dump(String tableName) throws IOException{
+  public void flush(String tableName) throws IOException{
     if (!haveWorkers)
       downloadWorkers();
     try {
@@ -279,7 +279,7 @@ public class KVSClient implements KVS {
     }
   }
 
-  public void put(String tableName, Iterable<Row> allRows) throws IOException {
+  public void put(String tableName, Iterable<Row> allRows, boolean count) throws IOException {
     if (!haveWorkers)
       downloadWorkers();
 
@@ -295,7 +295,10 @@ public class KVSClient implements KVS {
 
     try {
       for (WorkerEntry worker : loadBalancer.keySet()) {
-        String target = "http://"+worker.address+"/data/"+tableName+"/";
+        String target = "http://"+worker.address+"/data/"+tableName;
+        if (count) {
+          target += "?count=true";
+        }
         List<byte[]> rowsInBytes = new LinkedList<>();
         int totalSize = 0;
         for (Row r : loadBalancer.get(worker)) {
