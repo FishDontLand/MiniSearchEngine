@@ -26,7 +26,7 @@ public class MyWorker extends cis5550.generic.Worker {
 
     static String storageDir;
 
-    static int threshold = 300000;
+    static int threshold = 150000;
 
     MyWorker() {
     }
@@ -282,7 +282,7 @@ public class MyWorker extends cis5550.generic.Worker {
             String tableName = req.params("table");
             String count = req.queryParams("count");
             boolean doCount = count != null && count.equals("true");
-            logger.info("Streaming COUNT BY KEY('" + tableName + "')");
+            logger.info("Streaming SAVE('" + tableName + "')");
             createTableIfNecessary(tableName, true);
             ByteArrayInputStream stream = new ByteArrayInputStream(req.bodyAsBytes());
 

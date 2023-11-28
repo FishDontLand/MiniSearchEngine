@@ -159,8 +159,20 @@ public class Topology {
             if ((r.get("url") != null) && (r.get("page") != null)) {
                 String content = r.get("page");
                 String source = r.get("url");
+
                 Pattern pattern = Pattern.compile("<a .*?>", Pattern.DOTALL);
                 Matcher matcher = pattern.matcher(content);
+
+                Pattern titlePattern = Pattern.compile("<title>(.*?)</title>", Pattern.DOTALL);
+                Matcher titleMatcher = titlePattern.matcher(content);
+
+                if (titleMatcher.find()) {
+                    try {
+                        ctx.getKVS().put("pt-summary", r.key(), "value", titleMatcher.group(1));
+                    } catch (Exception e) {
+                    }
+                }
+
                 String hashedSource = Hasher.hash(source);
                 Set<String> allLinks = new HashSet<>();
                 Set<String> visitLinks = new HashSet<>();
