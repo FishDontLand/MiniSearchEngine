@@ -104,6 +104,14 @@ public class FlameRDDImpl implements FlameRDD{
         return new FlamePairRDDImpl(outputName);
     }
 
+    @Override
+    public FlamePairRDD aggregateToPairBatch(FlameContext.RowToIterable lambda) throws Exception {
+        byte [] serializedLamb = Serializer.objectToByteArray(lambda);
+        String outputName = getID();
+        FlameContextImpl.invokeOperation("/rdd/aggregateToPairBatch", name, outputName, serializedLamb, new HashMap<>());
+        return new FlamePairRDDImpl(outputName);
+    }
+
 //    @Override
 //    public FlamePairRDD flatMapToPairBatch(StringToPairIterable lambda) throws Exception {
 //        byte [] serializedLamb = Serializer.objectToByteArray(lambda);

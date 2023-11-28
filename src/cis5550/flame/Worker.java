@@ -20,7 +20,7 @@ public class Worker extends cis5550.generic.Worker {
     public static int seqLen = 6;
     private static Logger logger = Logger.getLogger(Worker.class);
 
-    private static int batchSize = 2000;
+    private static int batchSize = 1024;
 
 
 	public static void main(String args[]) {
@@ -298,6 +298,42 @@ public class Worker extends cis5550.generic.Worker {
                                 Coordinator.kvs.put(req.queryParams("output"), output.values(), true);
                                 output = new HashMap<>();
                             }
+                        }
+                    }
+                }
+            }
+            if (!output.isEmpty()) {
+                Coordinator.kvs.put(req.queryParams("output"), output.values(), true);
+            }
+            return null;
+        });
+
+        post("/aggregateToPairBatch", (req, res)-> {
+            FlameContext.RowToIterable lamb = (FlameContext.RowToIterable) Serializer.byteArrayToObject(req.bodyAsBytes(), myJAR);
+            Coordinator.kvs = new KVSClient(req.queryParams("kvsCoordinator"));
+            Iterator<Row> allRows = Coordinator.kvs.scan(req.queryParams("input"), req.queryParams("from"),
+                    req.queryParams("to"));
+            Map<String, Row> output = new HashMap<>();
+            while (allRows.hasNext()) {
+                Row r = allRows.next();
+                Iterable<FlamePair> allPairs = lamb.op(r);
+                if (allPairs != null) {
+                    for (FlamePair pair : allPairs) {
+                        // all pairs are generated from the same row, so we can't use row name as column name
+                        String aggCol = "aggregatedValue";
+                        String rowName = KeyEncoder.encode(pair._1());
+                        if (output.containsKey(rowName)) {
+                            int agg = Integer.valueOf(output.get(rowName).get("aggregatedValue"));
+                            agg += Integer.valueOf(pair._2());
+                            output.get(rowName).put(aggCol, String.valueOf(agg));
+                        } else {
+                            Row outputRow = new Row(rowName);
+                            outputRow.put(aggCol, pair._2());
+                            output.put(rowName, outputRow);
+                        }
+                        if (output.size() > batchSize) {
+                            Coordinator.kvs.put(req.queryParams("output"), output.values(), true);
+                            output = new HashMap<>();
                         }
                     }
                 }

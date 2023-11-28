@@ -27,6 +27,8 @@ public class PageRank {
             return "1.0,1.0," + s;
         });
 
+        allURLs.destroy();
+
         // define variables to be used in iterations
         FlamePairRDD transferTable;
         FlamePairRDD newRank;
@@ -42,6 +44,8 @@ public class PageRank {
         });
 
         ctx.getKVS().put("pt-summary", "pageNum", "value", totalNum);
+
+        allDocs.destroy();
 
         while (true) {
             // first iteration
@@ -103,7 +107,7 @@ public class PageRank {
             newState.destroy();
 
 
-            FlameRDD converged = state.flatMap(pair -> {
+            FlameRDD converged = state.flatMapBatch(pair -> {
                 String ranksAndURLs = pair._2();
                 int firstCommaIdx = ranksAndURLs.indexOf(",");
                 int secondCommaIdx = ranksAndURLs.indexOf(",", firstCommaIdx + 1);
@@ -140,6 +144,8 @@ public class PageRank {
             List<FlamePair> output = new LinkedList<>();
             return output;
         });
+
+        state.destroy();
 
     }
 }

@@ -164,6 +164,13 @@ public class FlameContextImpl implements FlameContext, Serializable{
         return new FlameRDDImpl(output);
     }
 
+    public FlamePairRDD aggregateToPairBatch(String tableName, FlameContext.RowToIterable lambda) throws Exception {
+        byte [] serializedLamb = Serializer.objectToByteArray(lambda);
+        String output = getID();
+        FlameContextImpl.invokeOperation("/aggregateToPairBatch", tableName, output, serializedLamb, new HashMap<>());
+        return new FlamePairRDDImpl(output);
+    };
+
     @Override
     public FlamePairRDD readTableAsFlamePair(String tableName, RowToString lambda) throws Exception {
         byte [] serializedLamb = Serializer.objectToByteArray(lambda);

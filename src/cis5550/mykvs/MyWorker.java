@@ -24,7 +24,7 @@ public class MyWorker extends cis5550.generic.Worker {
 
     static String storageDir;
 
-    static int threshold = 150000;
+    static int threshold = 50000;
 
     MyWorker() {
     }
@@ -102,7 +102,6 @@ public class MyWorker extends cis5550.generic.Worker {
 
             if (tableName.startsWith("pt-") && (table.size() > threshold) || (r == null)) {
                 Set<String> allKeys = table.keySet();
-                List<String> rowsToRemove = new LinkedList<>();
                 for (String rowName : allKeys) {
                     Row row = table.get(rowName);
                     if (row == null) {
@@ -116,12 +115,8 @@ public class MyWorker extends cis5550.generic.Worker {
                     } else {
                         stream.write(row.toByteArray());
                     }
-                    rowsToRemove.add(row.key());
                 }
-
-                for (String rowName : rowsToRemove) {
-                    table.remove(rowName);
-                }
+                persistData.put(tableName, new HashMap<>());
             }
 
         } else {
