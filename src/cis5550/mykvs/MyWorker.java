@@ -532,17 +532,45 @@ public class MyWorker extends cis5550.generic.Worker {
         Server.get("/data/:table/:row", (req, res) -> {
             String tableName = req.params("table");
             String rowName = req.params("row");
+            String leftLimitStr = req.queryParams("leftLimit");
+            String rightLimitStr = req.queryParams("rightLimit");
             logger.info("GETROW('" + tableName + "','" + rowName + "')");
-
             try {
-                Row r = getRow(tableName, rowName, true);
-                if (r != null) {
-                    res.bodyAsBytes(r.toByteArray());
+                if (leftLimitStr != null && rightLimitStr != null) {
+                    int leftLimit = Integer.valueOf(leftLimitStr);
+                    int rightLimit = Integer.valueOf(rightLimitStr);
+                    if (tableName.startsWith("pt-")) {
+                        File file = new File(storageDir + File.separator + KeyEncoder.encode(tableName) + File.separator + KeyEncoder.encode(rowName));
+                        if (!file.exists()) {
+                            throw new KVSException("Row " + rowName + " not found in table '" + tableName + "'", 404);
+                        } else {
+                            RandomAccessFile randAccessFile = new RandomAccessFile(file, "r");
+                            byte[] output;
+                            int fileLen = (int) randAccessFile.length();
+                            if (fileLen < leftLimit + rightLimit) {
+                                output = new byte[fileLen];
+                            } else {
+                                output = new byte[leftLimit+ rightLimit];
+                            }
+                            randAccessFile.read(output, 0, leftLimit);
+                            randAccessFile.seek(fileLen - rightLimit);
+                            randAccessFile.read(output, leftLimit, rightLimit);
+                            res.bodyAsBytes(output);
+                        }
+                    } else {
+                        throw new IllegalArgumentException("truncated read only supports persistent table");
+                    }
+                    return null;
                 } else {
-                    res.status(404, "Not found");
-                }
+                    Row r = getRow(tableName, rowName, true);
+                    if (r != null) {
+                        res.bodyAsBytes(r.toByteArray());
+                    } else {
+                        res.status(404, "Not found");
+                    }
 
-                return null;
+                    return null;
+                }
             } catch (KVSException e) {
                 logger.debug(e.error);
                 res.status(e.statusCode, e.error);
@@ -571,10 +599,10 @@ public class MyWorker extends cis5550.generic.Worker {
                         res.bodyAsBytes(colBytes);
                         return null;
                     }
-                } catch (KVSException var7) {
-                    logger.debug(var7.error);
-                    res.status(var7.statusCode, var7.error);
-                    return var7.error;
+                } catch (KVSException e) {
+                    logger.debug(e.error);
+                    res.status(e.statusCode, e.error);
+                    return e.error;
                 }
             } else {
                 res.status(401, "Bad request");

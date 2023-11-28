@@ -116,6 +116,8 @@ public class Indexer {
             return output;
         });
 
+        urlPageRdd.destroy();
+
         ctx.getKVS().flush("pt-invertIndex");
 
 

@@ -358,6 +358,14 @@ public class KVSClient implements KVS {
     return ((res != null) && (res.statusCode() == 200)) ? res.body() : null;
   }
 
+  public byte[] getTrunc(String tableName, String row, int leftLimit, int rightLimit) throws IOException {
+    if (!haveWorkers)
+      downloadWorkers();
+
+    HTTP.Response res = HTTP.doRequest("GET", "http://"+workers.elementAt(workerIndexForKey(row)).address+"/data/"+tableName+"/"+ URLEncoder.encode(row, "UTF-8") + "?leftLimit=" + leftLimit + "&rightLimit=" + rightLimit, null);
+    return ((res != null) && (res.statusCode() == 200)) ? res.body() : null;
+  }
+
   public boolean existsRow(String tableName, String row) throws FileNotFoundException, IOException {
     if (!haveWorkers)
       downloadWorkers();

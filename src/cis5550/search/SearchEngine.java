@@ -3,13 +3,9 @@ package cis5550.search;
 import cis5550.kvs.KVSClient;
 import cis5550.kvs.Row;
 import cis5550.tools.Hasher;
-import cis5550.tools.KeyEncoder;
 import cis5550.webserver.Server;
 
-import java.io.File;
-import java.io.FileInputStream;
-import java.io.IOException;
-import java.io.InputStream;
+import java.io.*;
 import java.net.URLDecoder;
 import cis5550.external.PorterStemmer;
 import java.util.*;
@@ -23,7 +19,7 @@ public class SearchEngine {
     private static KVSClient client;
 
     private static double corpusSize;
-    private static int MAX_CHARS = 100000;
+    private static int MAX_CHARS = 20000;
     public static void main(String[] args) throws IOException {
         int portNum = Integer.valueOf(args[0]);
         client = new KVSClient(args[1]);
@@ -68,40 +64,68 @@ public class SearchEngine {
             Thread newThread = new Thread("search for word " + s) {
                 public void run(){
                     // TODO: getting all the rows can be parallelized
-                    Row indexRow;
+                    byte[] content;
+                    int maxNumDigit = 8;
 
                     try {
-                        indexRow = client.getRow("pt-invertIndex", searchTerm);
+                        content = client.getTrunc("pt-invertIndex", searchTerm, MAX_CHARS, maxNumDigit);
                     } catch (Exception e) {
                         System.out.println("failed to extract the word " + searchTerm);
                         return;
                     }
 
-                    if (indexRow == null) {
+                    if (content == null) {
                         return;
                     }
-                    String allInfo = indexRow.get("acc");
 
-                    int firstColonIdx = allInfo.indexOf(":");
-                    double documentFreq = Double.valueOf(allInfo.substring(0, firstColonIdx));
-                    boolean truncated = false;
-                    if (allInfo.length() > MAX_CHARS) {
-                        allInfo = allInfo.substring(firstColonIdx + 1, MAX_CHARS);
-                        truncated = true;
-                    }  else {
-                        allInfo = allInfo.substring(firstColonIdx + 1);
+                    String allInfo = new String(content);
+                    String documentFreqStr = null;
+                    boolean mightBeTruncated = false;
+                    if (content.length < MAX_CHARS) {
+                        try {
+                            Row r = Row.readFrom(new ByteArrayInputStream(content));
+                            allInfo = r.get("acc");
+                            documentFreqStr = r.get("aggregatedValue");
+                        } catch (Exception e){
+                            System.out.println("failed to extract the word " + searchTerm);
+                            return;
+                        }
+                    } else {
+                        mightBeTruncated = true;
+                        String contentStr = new String(content);
+                        int startOfCol = contentStr.indexOf(" ") + 1;
+                        allInfo = allInfo.substring(startOfCol, allInfo.length() - maxNumDigit);
+                        documentFreqStr = contentStr.substring(contentStr.length() - maxNumDigit);
+                        int stopLoc = -1;
+                        for (stopLoc = documentFreqStr.length() - 2; stopLoc >=0; stopLoc--) {
+                            char c = documentFreqStr.charAt(stopLoc);
+                            if ( c - '0' < 0 || c - '9' > 0) {
+                                break;
+                            }
+                        }
+                        documentFreqStr = documentFreqStr.substring(stopLoc);
                     }
 
-                    String[] linkInfoArr = allInfo.split(",");
-                    int endIdx = truncated ? linkInfoArr.length - 1 : linkInfoArr.length;
+                    double documentFreq = Double.valueOf(documentFreqStr);
 
-                    for (int i = 0; i < endIdx; i++) {
-                        String linkAndAttributes = linkInfoArr[i];
-                        String[] attributes = linkAndAttributes.split(":");
-                        String linkId = attributes[0];
-                        Double pageRank = Double.valueOf(attributes[1]);
-                        double termFreq = Double.valueOf(attributes[2]);
-                        String[] locs = attributes[3].split(" ");
+                    int offSet = 0;
+                    while (true) {
+                        int separatorIdx = allInfo.indexOf(" ", offSet);
+                        if (separatorIdx < 0)
+                            break;
+
+                        int secondSeparatorIdx = allInfo.indexOf(" ", separatorIdx + 1);
+                        if (secondSeparatorIdx < 0)
+                            break;
+                        int valueLen = Integer.valueOf(allInfo.substring(separatorIdx + 1, secondSeparatorIdx));
+                        if (valueLen + secondSeparatorIdx > allInfo.length() - 1)
+                            break;
+
+                        String[] attributes = allInfo.substring(secondSeparatorIdx + 1, secondSeparatorIdx + valueLen + 1).split(":");
+                        String linkId = allInfo.substring(offSet, separatorIdx);
+                        Double pageRank = Double.valueOf(attributes[0]);
+                        double termFreq = Double.valueOf(attributes[1]);
+                        String[] locs = attributes[2].split(" ");
 
                         Double idf = Math.log(corpusSize / documentFreq);
 
@@ -148,6 +172,9 @@ public class SearchEngine {
                              for (String l : locs)
                                 termLocs.add(Integer.valueOf(l));
                          }
+                         offSet = secondSeparatorIdx + valueLen + 2;
+                         if (offSet > allInfo.length())
+                             break;
                     }
                 }
             };
@@ -265,7 +292,7 @@ public class SearchEngine {
                 String finalScore = urlRankAndWordLocs[1];
                 int wordLoc = Integer.valueOf(urlRankAndWordLocs[2]);
                 buffer.append(hashedURL + "\n");
-                buffer.append(new String(client.get("pt-docID", hashedURL, "acc")) + "\n");
+                buffer.append(new String(client.get("pt-docID", hashedURL, "aggregatedValue")) + "\n");
                 buffer.append(finalScore + "\n");
                 String value = client.getRow("pt-cleanCrawl", hashedURL).get("value");
                 int commaIdx = value.indexOf(",");
