@@ -529,23 +529,23 @@ public class MyWorker extends cis5550.generic.Worker {
             return null;
         });
 
-        Server.get("/data/:table/:row", (req, var1x) -> {
+        Server.get("/data/:table/:row", (req, res) -> {
             String tableName = req.params("table");
             String rowName = req.params("row");
             logger.info("GETROW('" + tableName + "','" + rowName + "')");
 
             try {
-                Row var4 = getRow(tableName, rowName, true);
-                if (var4 != null) {
-                    var1x.bodyAsBytes(var4.toByteArray());
+                Row r = getRow(tableName, rowName, true);
+                if (r != null) {
+                    res.bodyAsBytes(r.toByteArray());
                 } else {
-                    var1x.status(404, "Not found");
+                    res.status(404, "Not found");
                 }
 
                 return null;
             } catch (KVSException e) {
                 logger.debug(e.error);
-                var1x.status(e.statusCode, e.error);
+                res.status(e.statusCode, e.error);
                 return e.error;
             }
         });
