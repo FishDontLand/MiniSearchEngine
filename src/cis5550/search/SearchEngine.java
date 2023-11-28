@@ -222,8 +222,8 @@ public class SearchEngine {
                 }
             }
 
-            double score = 8 * Math.log(1 + bestScore / validSearchTerms.size()) + Math.log(tfIdfBeforeNorm.get(linkId)) - 0.5 * Math.log(l2Square.get(linkId))
-                            + Math.log(allPageRanks.get(linkId)) + Math.log(numSearchTerms.get(linkId));
+            double score = 10 * Math.log(1 + bestScore / validSearchTerms.size()) + Math.log(tfIdfBeforeNorm.get(linkId)) - 0.5 * Math.log(l2Square.get(linkId))
+                            + Math.log(allPageRanks.get(linkId)) + 0.5 * Math.log(numSearchTerms.get(linkId));
             finalScore.put(linkId, score);
             locToDisplay.put(linkId, bestLoc);
         }

@@ -22,8 +22,6 @@ public class MyWorker extends cis5550.generic.Worker {
 
     protected static Map<String, Map<String, Row>> persistData;
 
-    protected static Map<String, Long> modifyTime;
-
     static String storageDir;
 
     static int threshold = 150000;
@@ -38,7 +36,6 @@ public class MyWorker extends cis5550.generic.Worker {
                 (new File(storageDir + File.separator + KeyEncoder.encode(tableName))).mkdirs();
                 if (isDynamic)
                     persistData.put(tableName, new HashMap<>());
-                    modifyTime.put(tableName, System.currentTimeMillis());
             }
         }
 
@@ -233,7 +230,6 @@ public class MyWorker extends cis5550.generic.Worker {
         logger.info("KVS Worker (v1.10a Oct 26 2023) starting on port " + port);
         data = new ConcurrentHashMap();
         persistData = new ConcurrentHashMap<>();
-        modifyTime = new ConcurrentHashMap<>();
         final String id;
 
         if (!(new File(storageDir)).exists()) {
