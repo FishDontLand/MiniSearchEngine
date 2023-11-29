@@ -65,7 +65,7 @@ public class SearchEngine {
                 public void run(){
                     // TODO: getting all the rows can be parallelized
                     byte[] content;
-                    int maxNumDigit = 8;
+                    int maxNumDigit = 20;
 
                     try {
                         content = client.getTrunc("pt-invertIndex", searchTerm, MAX_CHARS, maxNumDigit);
@@ -99,7 +99,7 @@ public class SearchEngine {
                         int stopLoc = -1;
                         for (stopLoc = documentFreqStr.length() - 2; stopLoc >=0; stopLoc--) {
                             char c = documentFreqStr.charAt(stopLoc);
-                            if ( c - '0' < 0 || c - '9' > 0) {
+                            if ( (c - '0' < 0 || c - '9' > 0) && c != '.') {
                                 break;
                             }
                         }
@@ -287,7 +287,8 @@ public class SearchEngine {
             for (int i = Integer.valueOf(startRow); i <= Integer.valueOf(endRow); i++) {
                 if (i > Integer.valueOf(startRow))
                     buffer.append("\n");
-                String[] urlRankAndWordLocs = client.getRow(outputTable, String.valueOf(i)).get("value").split(",");
+                Row entry = client.getRow(outputTable, String.valueOf(i));
+                String[] urlRankAndWordLocs = entry.get("value").split(",");
                 String hashedURL = urlRankAndWordLocs[0];
                 String finalScore = urlRankAndWordLocs[1];
                 int wordLoc = Integer.valueOf(urlRankAndWordLocs[2]);
@@ -295,15 +296,19 @@ public class SearchEngine {
                 buffer.append(new String(client.get("pt-docID", hashedURL, "aggregatedValue")) + "\n");
                 buffer.append(finalScore + "\n");
                 String value = client.getRow("pt-cleanCrawl", hashedURL).get("value");
-                int commaIdx = value.indexOf(",");
-                String[] words = value.substring(commaIdx + 1).split(" ");
+                String[] words = value.split(" ");
 
 
                 boolean isFirstWord = true;
                 for (int k = WINDOW_SIZE; k > 0; k--) {
                     if (wordLoc - k >=0 ) {
                         if (isFirstWord) {
-                             buffer.append(words[wordLoc - k]);
+                            try {
+                                buffer.append(words[wordLoc - k]);
+                            } catch (Exception e) {
+                                System.out.println("gg");
+                            }
+
                              isFirstWord = false;
                         } else {
                             buffer.append(" " + words[wordLoc - k]);

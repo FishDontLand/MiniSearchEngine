@@ -48,7 +48,7 @@ public class Indexer {
                 }
                 // remove http tags
                 // split words
-                String[] allWords = page.split(" ");
+                String[] allWords = cleanPage.split(" ");
                 PorterStemmer stemmer = new PorterStemmer();
                 Map<String, StringBuffer> wordMap = new HashMap<>();
                 Map<String, Integer> wordCounter = new HashMap<>();
