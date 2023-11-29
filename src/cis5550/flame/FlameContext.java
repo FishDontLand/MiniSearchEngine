@@ -11,11 +11,15 @@ public interface FlameContext {
   public HashMap<String, String> getCache();
 
   public interface RowToString extends Serializable {
-    String op(Row r);
+    String op(Row r) throws IOException;
   };
 
   public interface RowToIterable extends Serializable {
     Iterable<FlamePair> op(Row r) throws Exception;
+  }
+
+  public interface RowToRow extends Serializable {
+    Row op(Row r) throws Exception;
   }
 
 
@@ -46,6 +50,9 @@ public interface FlameContext {
   public FlamePairRDD aggregateToPairBatch(String tableName, FlameContext.RowToIterable lambda) throws Exception;
 
   public FlamePairRDD readTableAsFlamePair(String tableName, RowToString lambda) throws Exception;
+
+  public FlamePairRDD readRowsAsFlamePair(String tableName, RowToRow lambda) throws Exception;
+
 
   // This function should control how many separate key ranges each worker should 
   // be assigned. If this function is never called, each worker should just get

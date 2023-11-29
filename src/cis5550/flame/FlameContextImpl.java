@@ -180,6 +180,14 @@ public class FlameContextImpl implements FlameContext, Serializable{
     }
 
     @Override
+    public FlamePairRDD readRowsAsFlamePair(String tableName, RowToRow lambda) throws Exception {
+        byte [] serializedLamb = Serializer.objectToByteArray(lambda);
+        String output = getID();
+        FlameContextImpl.invokeOperation("/tableToRowBatch", tableName, output, serializedLamb, new HashMap<>());
+        return new FlamePairRDDImpl(output);
+    }
+
+    @Override
     public void setConcurrencyLevel(int keyRangesPerWorker) {
 
     }

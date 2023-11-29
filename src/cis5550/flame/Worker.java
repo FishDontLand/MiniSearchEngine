@@ -568,6 +568,29 @@ public class Worker extends cis5550.generic.Worker {
             return null;
         });
 
+        post("/tableToRowBatch", (req, res)-> {
+            Coordinator.kvs = new KVSClient(req.queryParams("kvsCoordinator"));
+            Iterator<Row> allRows = Coordinator.kvs.scan(req.queryParams("input"), req.queryParams("from"),
+                    req.queryParams("to"));
+            FlameContext.RowToRow lamb = (FlameContext.RowToRow) Serializer.byteArrayToObject(req.bodyAsBytes(), myJAR);
+            List<Row> output = new LinkedList<>();
+            while (allRows.hasNext()) {
+                Row r =allRows.next();
+                Row outputRow = lamb.op(r);
+                if (outputRow != null) {
+                    output.add(outputRow);
+                    if (output.size() > batchSize) {
+                        Coordinator.kvs.put(req.queryParams("output"), output, false);
+                        output = new LinkedList<>();
+                    }
+                }
+            }
+            if (!output.isEmpty()) {
+                Coordinator.kvs.put(req.queryParams("output"), output, false);
+            }
+            return null;
+        });
+
         post("/rdd/distinct", (req, res)->{
             Coordinator.kvs = new KVSClient(req.queryParams("kvsCoordinator"));
             Iterator<Row> allRows = Coordinator.kvs.scan(req.queryParams("input"), req.queryParams("from"),

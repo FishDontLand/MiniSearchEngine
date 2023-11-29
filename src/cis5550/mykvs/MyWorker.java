@@ -70,7 +70,7 @@ public class MyWorker extends cis5550.generic.Worker {
         }
     }
 
-    static synchronized void putRow(String tableName, Row r, boolean dynamicMemory, boolean count) throws IOException {
+    static synchronized void putRow(String tableName, Row r, boolean dynamicMemory, boolean addUp) throws IOException {
        if (dynamicMemory) {
            Map<String, Row> table;
            if (tableName.startsWith("pt-")) {
@@ -87,20 +87,20 @@ public class MyWorker extends cis5550.generic.Worker {
                if (existRow == null) {
                    table.put(r.key(), r);
                } else {
-                   if (count){
-                       int agg = Integer.valueOf(existRow.get("aggregatedValue"));
-                       agg += Integer.valueOf(r.get("aggregatedValue"));
-                       existRow.put("aggregatedValue", String.valueOf(agg));
-                   } else {
-                       Set<String> allCols = r.columns();
-                       for (String col : allCols) {
+                   Set<String> allCols = r.columns();
+                   for (String col : allCols) {
+                       if (addUp) {
+                           double value = Double.valueOf(existRow.get(col));
+                           value += Double.valueOf(r.get(col));
+                           existRow.put(col, String.valueOf(value));
+                       } else {
                            existRow.put(col, r.get(col));
                        }
                    }
                }
            }
 
-            if (tableName.startsWith("pt-") && (table.size() > threshold) || (r == null)) {
+            if (tableName.startsWith("pt-") && ((table.size() > threshold) || (r == null))) {
                 Set<String> allKeys = table.keySet();
                 for (String rowName : allKeys) {
                     Row row = table.get(rowName);
@@ -271,8 +271,8 @@ public class MyWorker extends cis5550.generic.Worker {
 
         Server.put("/data/:table", (req, res) -> {
             String tableName = req.params("table");
-            String count = req.queryParams("count");
-            boolean doCount = count != null && count.equals("true");
+            String addUpStr = req.queryParams("addUp");
+            boolean addUp = addUpStr != null && addUpStr.equals("true");
             logger.info("Streaming SAVE('" + tableName + "')");
             createTableIfNecessary(tableName, true);
             ByteArrayInputStream stream = new ByteArrayInputStream(req.bodyAsBytes());
@@ -282,7 +282,7 @@ public class MyWorker extends cis5550.generic.Worker {
                 if (r == null) {
                     break;
                 }
-                putRow(tableName, r, true, doCount);
+                putRow(tableName, r, true, addUp);
             }
             return "OK";
         });
