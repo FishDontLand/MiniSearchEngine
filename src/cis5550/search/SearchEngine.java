@@ -19,7 +19,7 @@ public class SearchEngine {
     private static KVSClient client;
 
     private static double corpusSize;
-    private static int MAX_CHARS = 20000;
+    private static int MAX_CHARS = 100000;
     public static void main(String[] args) throws IOException {
         int portNum = Integer.valueOf(args[0]);
         client = new KVSClient(args[1]);
@@ -303,11 +303,7 @@ public class SearchEngine {
                 for (int k = WINDOW_SIZE; k > 0; k--) {
                     if (wordLoc - k >=0 ) {
                         if (isFirstWord) {
-                            try {
-                                buffer.append(words[wordLoc - k]);
-                            } catch (Exception e) {
-                                System.out.println("gg");
-                            }
+                            buffer.append(words[wordLoc - k]);
 
                              isFirstWord = false;
                         } else {

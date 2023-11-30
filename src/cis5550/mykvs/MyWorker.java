@@ -48,8 +48,7 @@ public class MyWorker extends cis5550.generic.Worker {
                 return null;
             } else {
                 FileInputStream stream = new FileInputStream(file);
-                Row r = Row.readFrom(stream);
-                return r;
+                return Row.readFrom(stream);
             }
         } else {
             Map<String, Row> table = data.get(tableName);

@@ -23,11 +23,10 @@ public class Indexer {
 
         Set<String> blackListSet = new HashSet<String>(Arrays.asList(blackList));
         // get page and url
-        FlamePairRDD countByWord = ctx.aggregateToPairBatch("pt-crawl", r -> {
+        ctx.fromTable("pt-crawl", r -> {
+            KVSClient client = ctx.getKVS();
             String url = r.get("url");
             String page = r.get("page");
-            KVSClient client = ctx.getKVS();
-            HashMap<String, String> cache = ctx.getCache();
             if (url != null && page != null) {
                 // remove useless sections
                 Pattern patternToRemove = Pattern.compile("<style.*?>.*?</style>|<script.*?>.*?</script>", Pattern.DOTALL);
@@ -38,16 +37,22 @@ public class Indexer {
                 cleanPage = Pattern.compile("[\r\n\t\\p{Punct}]").matcher(cleanPage).replaceAll(" ");
                 // remove extra space
                 cleanPage = Pattern.compile(" +").matcher(cleanPage).replaceAll(" ");
+                client.put("pt-cleanCrawl", r.key(), "value", cleanPage);
+            }
+            return null;
+        });
 
-                String urlId = Hasher.hash(url);
+        FlamePairRDD countByWord = ctx.aggregateToPairBatch("pt-cleanCrawl", r-> {
+            KVSClient client = ctx.getKVS();
+            HashMap<String, String> cache = ctx.getCache();
+                String urlId = r.key();
                 System.out.println("working on " + urlId);
                 String pageRank = cache.get(urlId);
                 if (pageRank == null) {
                     pageRank = new String(client.get("pt-pageranks", urlId, "rank"));
                     cache.put(urlId, pageRank);
                 }
-                // remove http tags
-                // split words
+                String cleanPage = r.get("value");
                 String[] allWords = cleanPage.split(" ");
                 PorterStemmer stemmer = new PorterStemmer();
                 Map<String, StringBuffer> wordMap = new HashMap<>();
@@ -93,14 +98,8 @@ public class Indexer {
                     allRows.add(outputRow);
                     output.add(new FlamePair(word, "1"));
                 }
-
-                client.put("pt-cleanCrawl", urlId, "value", cleanPage);
                 client.put("pt-invertIndex", allRows, false);
-
                 return output;
-            } else {
-                return new LinkedList<FlamePair>();
-            }
         });
 
         ctx.getKVS().flush("pt-invertIndex");
