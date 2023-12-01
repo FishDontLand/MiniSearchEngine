@@ -72,7 +72,7 @@ public class MyWorker extends cis5550.generic.Worker {
         }
     }
 
-    static synchronized void putRow(String tableName, Row r, boolean dynamicMemory, boolean addUp) throws IOException {
+    static synchronized void putRow(String tableName, Row r, boolean dynamicMemory, boolean addUp) throws Exception {
        if (dynamicMemory) {
            Map<String, Row> table;
            if (tableName.startsWith("pt-")) {
@@ -122,7 +122,7 @@ public class MyWorker extends cis5550.generic.Worker {
                     stream.close();
                 }
                 persistData.put(tableName, new HashMap<>());
-                logger.info("finished saving");
+                logger.info("all Dumping finished");
             }
 
         } else {
