@@ -90,7 +90,7 @@ public class FlamePairRDDImpl implements FlamePairRDD{
     public FlamePairRDD sum(FlameContext.RowToRow lambda) throws Exception {
         byte [] serializedLamb = Serializer.objectToByteArray(lambda);
         String outputName = getID();
-        FlameContextImpl.invokeOperation("/pairRdd/count", name, outputName, serializedLamb, new HashMap<>());
+        FlameContextImpl.invokeOperation("/pairRdd/sum", name, outputName, serializedLamb, new HashMap<>());
         return new FlamePairRDDImpl(outputName);
     }
 

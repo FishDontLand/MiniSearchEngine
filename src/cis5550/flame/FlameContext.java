@@ -51,7 +51,7 @@ public interface FlameContext {
   public FlameRDD fromTable(String tableName, RowToString lambda) throws Exception;
   public FlameRDD fromTableBatch(String tableName, RowToString lambda) throws Exception;
 
-  public FlamePairRDDImpl fromTableToDiskBatch(String tableName, String outputName, RowToRowIterable lambda) throws Exception;
+  public FlamePairRDDImpl fromTableToDiskBatch(String tableName, String outputName, boolean sumResults, RowToRowIterable lambda) throws Exception;
 
   public FlamePairRDD aggregateToPairBatch(String tableName, FlameContext.RowToIterable lambda) throws Exception;
 

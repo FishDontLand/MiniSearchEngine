@@ -1,23 +1,20 @@
 
-package cis5550.mykvs;
+package cis5550.kvs;
 
-import cis5550.kvs.Row;
-import cis5550.tools.HTTP;
 import cis5550.tools.KeyEncoder;
 import cis5550.tools.Logger;
 import cis5550.webserver.Response;
 import cis5550.webserver.Server;
 
 import java.io.*;
-import java.lang.instrument.Instrumentation;
 import java.net.URLEncoder;
 import java.nio.file.FileSystems;
 import java.nio.file.Files;
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
 
-public class MyWorker extends cis5550.generic.Worker {
-    private static final Logger logger = Logger.getLogger(MyWorker.class);
+public class Worker extends cis5550.generic.Worker {
+    private static final Logger logger = Logger.getLogger(Worker.class);
 
     protected static Map<String, Map<String, Row>> data;
 
@@ -27,7 +24,7 @@ public class MyWorker extends cis5550.generic.Worker {
 
     static int threshold = 131072;
 
-    MyWorker() {
+    Worker() {
     }
 
     static synchronized void createTableIfNecessary(String tableName, boolean isDynamic) throws FileNotFoundException {
@@ -104,23 +101,52 @@ public class MyWorker extends cis5550.generic.Worker {
 
             if (tableName.startsWith("pt-") && ((table.size() > threshold) || (r == null))) {
                 logger.info("save to disk");
-                Set<String> allKeys = table.keySet();
-                for (String rowName : allKeys) {
-                    logger.info("dumping: " + rowName);
-                    Row row = table.get(rowName);
-                    if (row == null) {
-                        continue;
+                String[] allKeys = table.keySet().toArray(new String[0]);
+                int numThreads = 3;
+                Thread[] threads = new Thread[numThreads];
+                int threadRowNum = allKeys.length / numThreads;
+                for (int i = 0; i < numThreads; i++) {
+                    final int startIdx = i * threadRowNum;
+                    final int endIdx;
+                    if (i < numThreads - 1) {
+                        endIdx = (i + 1) * threadRowNum - 1;
+                    } else{
+                        endIdx = allKeys.length - 1;
                     }
-                    File file = new File(storageDir + File.separator + KeyEncoder.encode(tableName) + File.separator + KeyEncoder.encode(row.key()));
-                    boolean fileExists = file.exists();
-                    FileOutputStream stream = new FileOutputStream(file, dynamicMemory);
-                    if (dynamicMemory && fileExists) {
-                        stream.write(getColumnBytes(row));
-                    } else {
-                        stream.write(row.toByteArray());
-                    }
-                    stream.close();
+
+                    threads[i] = new Thread() {
+                        @Override
+                        public void run() {
+                            for (int j = startIdx; j < endIdx; j++) {
+                                logger.debug("dumping: " + allKeys[j]);
+                                Row row = table.get(allKeys[j]);
+                                if (row == null) {
+                                    continue;
+                                }
+                                File file = new File(storageDir + File.separator + KeyEncoder.encode(tableName) + File.separator + KeyEncoder.encode(row.key()));
+                                boolean fileExists = file.exists();
+                                try {
+                                    FileOutputStream stream = new FileOutputStream(file, true);
+                                    if (fileExists) {
+                                        stream.write(row.getColumnBytes());
+                                    } else {
+                                        stream.write(row.toByteArray());
+                                    }
+                                    stream.close();
+                                } catch (Exception e) {
+                                    logger.debug("failed to dump " + allKeys[j]);
+                                }
+                            }
+                        }
+                    };
+                    threads[i].start();
                 }
+
+                for(int i = 0; i < numThreads; i++) {
+                    threads[i].join();
+                }
+
+
                 persistData.put(tableName, new HashMap<>());
                 logger.info("all Dumping finished");
             }
@@ -136,29 +162,6 @@ public class MyWorker extends cis5550.generic.Worker {
             }
         }
     }
-
-    static synchronized byte[] getColumnBytes(Row r)  {
-        ByteArrayOutputStream baos = new ByteArrayOutputStream();
-        Set<String> allCols = r.columns();
-        try {
-            for (String s : allCols) {
-                byte[] valueInBytes = r.getBytes(s);
-                baos.write(s.getBytes());
-                baos.write(' ');
-                baos.write((""+valueInBytes.length).getBytes());
-                baos.write(' ');
-                baos.write(valueInBytes);
-                baos.write(' ');
-            }
-            baos.close();
-        } catch (Exception e) {
-            e.printStackTrace();
-            throw new RuntimeException("This should not happen!");
-        };
-
-        return baos.toByteArray();
-    }
-
     static void deleteRecursively(File f) {
         if (f.isDirectory()) {
             File[] allFiles = f.listFiles();
@@ -400,7 +403,7 @@ public class MyWorker extends cis5550.generic.Worker {
                 boolean fileExists = file.exists();
                 if (fileExists) {
                     FileOutputStream stream = new FileOutputStream(file, true);
-                    stream.write(getColumnBytes(r));
+                    stream.write(r.getColumnBytes());
                     stream.close();
                 } else {
                     continue;

@@ -160,16 +160,6 @@ public class Topology {
                 Pattern pattern = Pattern.compile("<a .*?>", Pattern.DOTALL);
                 Matcher matcher = pattern.matcher(content);
 
-                Pattern titlePattern = Pattern.compile("<title>(.*?)</title>", Pattern.DOTALL);
-                Matcher titleMatcher = titlePattern.matcher(content);
-
-                if (titleMatcher.find()) {
-                    try {
-                        ctx.getKVS().put("pt-summary", r.key(), "value", titleMatcher.group(1));
-                    } catch (Exception e) {
-                    }
-                }
-
                 String hashedSource = Hasher.hash(source);
                 Set<String> allLinks = new HashSet<>();
                 Set<String> visitLinks = new HashSet<>();
@@ -205,8 +195,31 @@ public class Topology {
             }
             return null;
         });
-
         docIDTable.saveAsTable("pt-docID");
         adjacencyList.saveAsTable("pt-adjacency");
+
+        FlamePairRDD pageTitles = ctx.fromTableToDiskBatch("pt-crawl", "pt-summary", false, r-> {
+            HashMap<String, String> cache = ctx.getCache();
+            if ((r.get("url") != null) && (r.get("page") != null)) {
+                String content = r.get("page");
+
+                Pattern titlePattern = Pattern.compile("<title>(.*?)</title>", Pattern.DOTALL);
+                Matcher titleMatcher = titlePattern.matcher(content);
+
+                if (titleMatcher.find()) {
+                    try {
+                        Row outputRow = new Row(r.key());
+                        outputRow.put("value", titleMatcher.group(1));
+                        List<Row> output = new LinkedList<>();
+                        output.add(outputRow);
+                        return output;
+                    } catch (Exception e) {
+                        logger.debug("failed to find the title of " + r.key());
+                        return null;
+                    }
+                }
+            }
+            return null;
+        });
     }
 }

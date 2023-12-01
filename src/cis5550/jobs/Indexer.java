@@ -11,7 +11,7 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 public class Indexer {
-    private static String[] blackList = new String[] {"a", "above", "after", "again", "against", "all",
+    public static String[] blackList = new String[] {"a", "above", "after", "again", "against", "all",
             "am", "an", "and", "any", "are", "as", "at", "b", "be", "because", "been", "before", "being", "below",
             "between", "both", "but", "by", "c", "can", "cannot", "could", "did", "do", "does", "doing", "don", "down",
             "during", "e", "each", "few", "for", "from", "further", "had", "has", "have", "he", "her", "here", "him",
@@ -23,7 +23,7 @@ public class Indexer {
 
         Set<String> blackListSet = new HashSet<String>(Arrays.asList(blackList));
 
-        FlamePairRDD invertIdx = ctx.fromTableToDiskBatch("pt-cleanCrawl", "pt-invertindex", r-> {
+        FlamePairRDD invertIdx = ctx.fromTableToDiskBatch("pt-cleanCrawl", "pt-invertindex", false, r-> {
             KVSClient client = ctx.getKVS();
             HashMap<String, String> cache = ctx.getCache();
                 String urlId = r.key();
@@ -81,14 +81,6 @@ public class Indexer {
                 return allRows;
         });
 
-        FlamePairRDD wordCount = invertIdx.sum(r-> {
-            Row output = new Row(r.key());
-            output.put("count", String.valueOf(r.columns().size()));
-            return output;
-        });
 
-        invertIdx.append(wordCount);
-
-//        countByWord.saveToTableEnd("pt-invertIndex");
     }
 }

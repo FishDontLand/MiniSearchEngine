@@ -67,17 +67,15 @@ public class Worker extends cis5550.generic.Worker {
             String from = req.queryParams("from");
             String to = req.queryParams("to");
             Coordinator.kvs = new KVSClient(req.queryParams("kvsCoordinator"));
-            FlameRDD.StringToString lamb = (FlameRDD.StringToString) Serializer.byteArrayToObject(req.bodyAsBytes(), myJAR);
+            FlameContext.RowToRow lamb = (FlameContext.RowToRow) Serializer.byteArrayToObject(req.bodyAsBytes(), myJAR);
             Iterator<Row> allRows = Coordinator.kvs.scan(req.queryParams("input"), from, to);
             String outputTable = req.queryParams("output");
             List<Row> output = new LinkedList<>();
             while(allRows.hasNext()) {
                 Row r = allRows.next();
-                Row outputRow = new Row(r.key());
-                String result = lamb.op(r.get("value"));
-                outputRow.put("value", result);
+                Row outputRow = lamb.op(r);
                 output.add(outputRow);
-                if (output.size() > batchSize) {
+                if (output.size() > 10 * batchSize) {
                     Coordinator.kvs.put(outputTable, output, true);
                     output = new LinkedList<>();
                 }
@@ -574,6 +572,10 @@ public class Worker extends cis5550.generic.Worker {
 
         post("/fromTableToDiskBatch", (req, res)-> {
             Coordinator.kvs = new KVSClient(req.queryParams("kvsCoordinator"));
+            String sumUpStr  = req.queryParams("sum");
+            boolean sumUp = false;
+            if (sumUpStr != null && sumUpStr.equals("true"))
+                sumUp = true;
             Iterator<Row> allRows = Coordinator.kvs.scan(req.queryParams("input"), req.queryParams("from"),
                     req.queryParams("to"));
             FlameContext.RowToRowIterable lamb = (FlameContext.RowToRowIterable) Serializer.byteArrayToObject(req.bodyAsBytes(), myJAR);
@@ -589,14 +591,14 @@ public class Worker extends cis5550.generic.Worker {
                         output.add(o);
                         if (output.size() > batchSize) {
                             logger.debug("Sending out the batch message");
-                            Coordinator.kvs.put(req.queryParams("output"), output, false);
+                            Coordinator.kvs.put(req.queryParams("output"), output, sumUp);
                             output = new LinkedList<>();
                         }
                     }
                 }
             }
             if (!output.isEmpty()) {
-                Coordinator.kvs.put(req.queryParams("output"), output, false);
+                Coordinator.kvs.put(req.queryParams("output"), output, sumUp);
             }
             return null;
         });

@@ -164,9 +164,11 @@ public class FlameContextImpl implements FlameContext, Serializable{
         return new FlameRDDImpl(output);
     }
     @Override
-    public FlamePairRDDImpl fromTableToDiskBatch(String tableName, String saveName, RowToRowIterable lambda) throws Exception {
+    public FlamePairRDDImpl fromTableToDiskBatch(String tableName, String saveName, boolean sumResults, RowToRowIterable lambda) throws Exception {
         byte [] serializedLamb = Serializer.objectToByteArray(lambda);
-        FlameContextImpl.invokeOperation("/fromTableToDiskBatch", tableName, saveName, serializedLamb, new HashMap<>());
+        Map<String, String> params = new HashMap<>();
+        params.put("sum", "true");
+        FlameContextImpl.invokeOperation("/fromTableToDiskBatch", tableName, saveName, serializedLamb, params);
         return new FlamePairRDDImpl(saveName);
     }
 
