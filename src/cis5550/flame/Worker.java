@@ -63,7 +63,7 @@ public class Worker extends cis5550.generic.Worker {
             return null;
         });
 
-        post("/rdd/mapBatch", (req, res) -> {
+        post("/pairRdd/sum", (req, res) -> {
             String from = req.queryParams("from");
             String to = req.queryParams("to");
             Coordinator.kvs = new KVSClient(req.queryParams("kvsCoordinator"));
@@ -78,12 +78,12 @@ public class Worker extends cis5550.generic.Worker {
                 outputRow.put("value", result);
                 output.add(outputRow);
                 if (output.size() > batchSize) {
-                    Coordinator.kvs.put(outputTable, output, false);
+                    Coordinator.kvs.put(outputTable, output, true);
                     output = new LinkedList<>();
                 }
             }
             if (!output.isEmpty()) {
-                Coordinator.kvs.put(outputTable, output, false);
+                Coordinator.kvs.put(outputTable, output, true);
             }
             return null;
         });
@@ -283,10 +283,10 @@ public class Worker extends cis5550.generic.Worker {
                     if (allPairs != null) {
                         for (FlamePair pair : allPairs) {
                             // all pairs are generated from the same row, so we can't use row name as column name
-                            String aggCol = "aggregatedValue";
+                            String aggCol = "aggVal";
                             String rowName = KeyEncoder.encode(pair._1());
                             if (output.containsKey(rowName)) {
-                                int agg = Integer.valueOf(output.get(rowName).get("aggregatedValue"));
+                                int agg = Integer.valueOf(output.get(rowName).get("aggVal"));
                                 agg += Integer.valueOf(pair._2());
                                 output.get(rowName).put(aggCol, String.valueOf(agg));
                             } else {
@@ -320,10 +320,10 @@ public class Worker extends cis5550.generic.Worker {
                 if (allPairs != null) {
                     for (FlamePair pair : allPairs) {
                         // all pairs are generated from the same row, so we can't use row name as column name
-                        String aggCol = "aggregatedValue";
+                        String aggCol = "aggVal";
                         String rowName = KeyEncoder.encode(pair._1());
                         if (output.containsKey(rowName)) {
-                            int agg = Integer.valueOf(output.get(rowName).get("aggregatedValue"));
+                            int agg = Integer.valueOf(output.get(rowName).get("aggVal"));
                             agg += Integer.valueOf(pair._2());
                             output.get(rowName).put(aggCol, String.valueOf(agg));
                         } else {
@@ -417,7 +417,7 @@ public class Worker extends cis5550.generic.Worker {
                     accumulator = lamb.op(accumulator, r.get(col));
                 }
                 logger.info(r.key() + " accumulates to " + accumulator);
-                Coordinator.kvs.put(req.queryParams("output"), r.key(), "aggregatedValue", accumulator);
+                Coordinator.kvs.put(req.queryParams("output"), r.key(), "aggVal", accumulator);
             }
             return null;
         });
@@ -438,7 +438,7 @@ public class Worker extends cis5550.generic.Worker {
                     accumulator = lamb.op(accumulator, r.get(col));
                 }
                 Row outputRow = new Row(r.key());
-                outputRow.put("aggregatedValue", accumulator);
+                outputRow.put("aggVal", accumulator);
                 output.add(outputRow);
                 if (output.size() > batchSize) {
                     Coordinator.kvs.put(req.queryParams("output"), output, false);
@@ -550,17 +550,50 @@ public class Worker extends cis5550.generic.Worker {
             List<Row> output = new LinkedList<>();
             while (allRows.hasNext()) {
                 Row r =allRows.next();
+                long start = System.currentTimeMillis();
                 String value = lamb.op(r);
+                long end = System.currentTimeMillis();
+                logger.debug("processed: " + r.key() + ", time: " + (end -start) + " milliseconds, output len: " + (value == null ? 0 : value.length()));
                 if (value != null) {
                     Row outputRow = new Row(r.key());
                     outputRow.put("value", value);
                     output.add(outputRow);
                     if (output.size() > batchSize) {
+                        logger.debug("Sending out the batch message");
                         Coordinator.kvs.put(req.queryParams("output"), output, false);
                         output = new LinkedList<>();
                     }
                 }
 
+            }
+            if (!output.isEmpty()) {
+                Coordinator.kvs.put(req.queryParams("output"), output, false);
+            }
+            return null;
+        });
+
+        post("/fromTableToDiskBatch", (req, res)-> {
+            Coordinator.kvs = new KVSClient(req.queryParams("kvsCoordinator"));
+            Iterator<Row> allRows = Coordinator.kvs.scan(req.queryParams("input"), req.queryParams("from"),
+                    req.queryParams("to"));
+            FlameContext.RowToRowIterable lamb = (FlameContext.RowToRowIterable) Serializer.byteArrayToObject(req.bodyAsBytes(), myJAR);
+            List<Row> output = new LinkedList<>();
+            while (allRows.hasNext()) {
+                Row r =allRows.next();
+                long start = System.currentTimeMillis();
+                Iterable<Row> outputs = lamb.op(r);
+                long end = System.currentTimeMillis();
+                logger.debug("processed: " + r.key() + ", time: " + (end -start) + " milliseconds");
+                if (outputs != null) {
+                    for (Row o : outputs) {
+                        output.add(o);
+                        if (output.size() > batchSize) {
+                            logger.debug("Sending out the batch message");
+                            Coordinator.kvs.put(req.queryParams("output"), output, false);
+                            output = new LinkedList<>();
+                        }
+                    }
+                }
             }
             if (!output.isEmpty()) {
                 Coordinator.kvs.put(req.queryParams("output"), output, false);
@@ -643,12 +676,7 @@ public class Worker extends cis5550.generic.Worker {
                     req.queryParams("to"));
            List<Row> output = new LinkedList<>();
             while(allRows.hasNext()) {
-               Row r = allRows.next();
-               Row outputRow = new Row(r.key());
-               for (String s : r.columns()) {
-                   outputRow.put("other-" + s, r.get(s));
-               }
-               output.add(outputRow);
+               output.add(allRows.next());
                if (output.size() > batchSize) {
                    Coordinator.kvs.put(input, output, false);
                    output = new LinkedList<>();

@@ -68,7 +68,7 @@ public interface FlamePairRDD {
 
   public FlamePairRDD aggregateToPairBatch(PairToPairIterable lambda) throws Exception;
 
-  public FlamePairRDD mapBatch(FlameRDD.StringToString lambda) throws Exception;
+  public FlamePairRDD sum(FlameContext.RowToRow lambda) throws Exception;
 
   // join() joins the current PairRDD A with another PairRDD B. Suppose A contains
   // a pair (k,v_A) and B contains a pair (k,v_B). Then the result should contain

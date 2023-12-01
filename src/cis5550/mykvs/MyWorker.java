@@ -9,6 +9,7 @@ import cis5550.webserver.Response;
 import cis5550.webserver.Server;
 
 import java.io.*;
+import java.lang.instrument.Instrumentation;
 import java.net.URLEncoder;
 import java.nio.file.FileSystems;
 import java.nio.file.Files;
@@ -24,7 +25,7 @@ public class MyWorker extends cis5550.generic.Worker {
 
     static String storageDir;
 
-    static int threshold = 50000;
+    static int threshold = 131072;
 
     MyWorker() {
     }
@@ -48,7 +49,9 @@ public class MyWorker extends cis5550.generic.Worker {
                 return null;
             } else {
                 FileInputStream stream = new FileInputStream(file);
-                return Row.readFrom(stream);
+                Row r = Row.readFrom(stream);
+                stream.close();
+                return r;
             }
         } else {
             Map<String, Row> table = data.get(tableName);
@@ -100,8 +103,10 @@ public class MyWorker extends cis5550.generic.Worker {
            }
 
             if (tableName.startsWith("pt-") && ((table.size() > threshold) || (r == null))) {
+                logger.info("save to disk");
                 Set<String> allKeys = table.keySet();
                 for (String rowName : allKeys) {
+                    logger.info("dumping: " + rowName);
                     Row row = table.get(rowName);
                     if (row == null) {
                         continue;
@@ -114,15 +119,17 @@ public class MyWorker extends cis5550.generic.Worker {
                     } else {
                         stream.write(row.toByteArray());
                     }
+                    stream.close();
                 }
                 persistData.put(tableName, new HashMap<>());
+                logger.info("finished saving");
             }
 
         } else {
             if (tableName.startsWith("pt-")) {
-                FileOutputStream var2 = new FileOutputStream(storageDir + File.separator + KeyEncoder.encode(tableName) + File.separator + KeyEncoder.encode(r.key()));
-                var2.write(r.toByteArray());
-                var2.close();
+                FileOutputStream stream = new FileOutputStream(storageDir + File.separator + KeyEncoder.encode(tableName) + File.separator + KeyEncoder.encode(r.key()));
+                stream.write(r.toByteArray());
+                stream.close();
             } else {
                 Map<String, Row> table = data.get(tableName);
                 table.put(r.key(), r);
@@ -143,6 +150,7 @@ public class MyWorker extends cis5550.generic.Worker {
                 baos.write(valueInBytes);
                 baos.write(' ');
             }
+            baos.close();
         } catch (Exception e) {
             e.printStackTrace();
             throw new RuntimeException("This should not happen!");
@@ -272,6 +280,7 @@ public class MyWorker extends cis5550.generic.Worker {
             String tableName = req.params("table");
             String addUpStr = req.queryParams("addUp");
             boolean addUp = addUpStr != null && addUpStr.equals("true");
+            logger.info("requested by " + req.ip() + ":" + req.port());
             logger.info("Streaming SAVE('" + tableName + "')");
             createTableIfNecessary(tableName, true);
             ByteArrayInputStream stream = new ByteArrayInputStream(req.bodyAsBytes());
@@ -283,6 +292,7 @@ public class MyWorker extends cis5550.generic.Worker {
                 }
                 putRow(tableName, r, true, addUp);
             }
+            stream.close();
             return "OK";
         });
 
@@ -391,6 +401,7 @@ public class MyWorker extends cis5550.generic.Worker {
                 if (fileExists) {
                     FileOutputStream stream = new FileOutputStream(file, true);
                     stream.write(getColumnBytes(r));
+                    stream.close();
                 } else {
                     continue;
                 }

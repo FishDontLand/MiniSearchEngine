@@ -22,6 +22,10 @@ public interface FlameContext {
     Row op(Row r) throws Exception;
   }
 
+  public interface RowToRowIterable extends Serializable {
+    Iterable<Row> op(Row r) throws Exception;
+  }
+
 
   // When a job invokes output(), your solution should store the provided string
   // and return it in the body of the /submit response, if and when the job 
@@ -46,6 +50,8 @@ public interface FlameContext {
 
   public FlameRDD fromTable(String tableName, RowToString lambda) throws Exception;
   public FlameRDD fromTableBatch(String tableName, RowToString lambda) throws Exception;
+
+  public FlamePairRDDImpl fromTableToDiskBatch(String tableName, String outputName, RowToRowIterable lambda) throws Exception;
 
   public FlamePairRDD aggregateToPairBatch(String tableName, FlameContext.RowToIterable lambda) throws Exception;
 

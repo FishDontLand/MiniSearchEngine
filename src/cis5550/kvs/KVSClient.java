@@ -4,11 +4,15 @@ import java.util.*;
 import java.net.*;
 import java.io.*;
 
+import cis5550.flame.Worker;
 import cis5550.tools.HTTP;
+import cis5550.tools.Logger;
 
 public class KVSClient implements KVS {
 
   String coordinator;
+
+  private static Logger logger = Logger.getLogger(KVSClient.class);
 
   static class WorkerEntry implements Comparable<WorkerEntry> {
     String address;
@@ -353,8 +357,8 @@ public class KVSClient implements KVS {
   public byte[] get(String tableName, String row, String column) throws IOException {
     if (!haveWorkers)
       downloadWorkers();
-
-    HTTP.Response res = HTTP.doRequest("GET", "http://"+workers.elementAt(workerIndexForKey(row)).address+"/data/"+tableName+"/"+ URLEncoder.encode(row, "UTF-8")+"/"+ URLEncoder.encode(column, "UTF-8"), null);
+    WorkerEntry entry = workers.elementAt(workerIndexForKey(row));
+    HTTP.Response res = HTTP.doRequest("GET", "http://"+entry.address+"/data/"+tableName+"/"+ URLEncoder.encode(row, "UTF-8")+"/"+ URLEncoder.encode(column, "UTF-8"), null);
     return ((res != null) && (res.statusCode() == 200)) ? res.body() : null;
   }
 

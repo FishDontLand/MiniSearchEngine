@@ -17,32 +17,13 @@ public class Indexer {
             "during", "e", "each", "few", "for", "from", "further", "had", "has", "have", "he", "her", "here", "him",
             "his", "how", "i", "if", "in", "into", "is", "it", "its", "itself", "let", "j", "me", "more", "most", "must",
             "my", "myself", "no", "nor", "of", "off", "on", "only", "or", "other", "ought", "our", "ours", "ourselves",
-            "s", "the", "this", "that", "v", "ve", "w", "with"};
+            "s", "t", "the", "this", "that", "to", "v", "ve", "w", "with"};
     public static void run(FlameContext ctx, String[] args) throws Exception  {
         Pattern wordPattern = Pattern.compile("[0-9a-z]+");
 
         Set<String> blackListSet = new HashSet<String>(Arrays.asList(blackList));
-        // get page and url
-        ctx.fromTable("pt-crawl", r -> {
-            KVSClient client = ctx.getKVS();
-            String url = r.get("url");
-            String page = r.get("page");
-            if (url != null && page != null) {
-                // remove useless sections
-                Pattern patternToRemove = Pattern.compile("<style.*?>.*?</style>|<script.*?>.*?</script>", Pattern.DOTALL);
-                String cleanPage = patternToRemove.matcher(page).replaceAll(" ");
-                // remove tags
-                cleanPage = Pattern.compile("<.*?>", Pattern.DOTALL).matcher(cleanPage).replaceAll(" ");
-                // remove punctuations and CRLF
-                cleanPage = Pattern.compile("[\r\n\t\\p{Punct}]").matcher(cleanPage).replaceAll(" ");
-                // remove extra space
-                cleanPage = Pattern.compile(" +").matcher(cleanPage).replaceAll(" ");
-                client.put("pt-cleanCrawl", r.key(), "value", cleanPage);
-            }
-            return null;
-        });
 
-        FlamePairRDD countByWord = ctx.aggregateToPairBatch("pt-cleanCrawl", r-> {
+        FlamePairRDD invertIdx = ctx.fromTableToDiskBatch("pt-cleanCrawl", "pt-invertindex", r-> {
             KVSClient client = ctx.getKVS();
             HashMap<String, String> cache = ctx.getCache();
                 String urlId = r.key();
@@ -87,7 +68,6 @@ public class Indexer {
                 }
 
                 // To be continued
-                List<FlamePair> output = new LinkedList<>();
                 List<Row> allRows = new LinkedList<>();
                 for (String word : wordMap.keySet()) {
                     Integer wordCount = wordCounter.get(word);
@@ -96,14 +76,19 @@ public class Indexer {
                     String value = pageRank + ":" + wordCount + ":" + buffer.toString();
                     outputRow.put(urlId, value);
                     allRows.add(outputRow);
-                    output.add(new FlamePair(word, "1"));
                 }
-                client.put("pt-invertIndex", allRows, false);
-                return output;
+
+                return allRows;
         });
 
-        ctx.getKVS().flush("pt-invertIndex");
+        FlamePairRDD wordCount = invertIdx.sum(r-> {
+            Row output = new Row(r.key());
+            output.put("count", String.valueOf(r.columns().size()));
+            return output;
+        });
 
-        countByWord.saveToTableEnd("pt-invertIndex");
+        invertIdx.append(wordCount);
+
+//        countByWord.saveToTableEnd("pt-invertIndex");
     }
 }

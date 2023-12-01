@@ -87,10 +87,10 @@ public class FlamePairRDDImpl implements FlamePairRDD{
     }
 
     @Override
-    public FlamePairRDD mapBatch(FlameRDD.StringToString lambda) throws Exception {
+    public FlamePairRDD sum(FlameContext.RowToRow lambda) throws Exception {
         byte [] serializedLamb = Serializer.objectToByteArray(lambda);
         String outputName = getID();
-        FlameContextImpl.invokeOperation("/pairRdd/mapBatch", name, outputName, serializedLamb, new HashMap<>());
+        FlameContextImpl.invokeOperation("/pairRdd/count", name, outputName, serializedLamb, new HashMap<>());
         return new FlamePairRDDImpl(outputName);
     }
 

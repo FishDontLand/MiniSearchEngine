@@ -1,9 +1,6 @@
 package cis5550.jobs;
 
-import cis5550.flame.FlameContext;
-import cis5550.flame.FlamePair;
-import cis5550.flame.FlamePairRDD;
-import cis5550.flame.FlameRDD;
+import cis5550.flame.*;
 import cis5550.generic.Coordinator;
 import cis5550.kvs.KVSClient;
 import cis5550.kvs.Row;
@@ -17,7 +14,7 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 public class Topology {
-    private static Logger logger = Logger.getLogger(Topology.class);
+    private static Logger logger = Logger.getLogger(Worker.class);
     public static int MAX_NUM_LINK = 100;
 
     public static String normalizeLink(String link, String baseURL) {

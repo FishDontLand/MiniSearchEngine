@@ -85,7 +85,7 @@ public class SearchEngine {
                         try {
                             Row r = Row.readFrom(new ByteArrayInputStream(content));
                             allInfo = r.get("acc");
-                            documentFreqStr = r.get("aggregatedValue");
+                            documentFreqStr = r.get("aggVal");
                         } catch (Exception e){
                             System.out.println("failed to extract the word " + searchTerm);
                             return;
