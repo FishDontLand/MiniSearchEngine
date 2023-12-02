@@ -34,6 +34,9 @@ public class DocFreq {
             Map<String, Integer> wordCounter = new HashMap<>();
             for (int i = 0; i < allWords.length; i++) {
                 String word = allWords[i];
+                if (word.isEmpty())
+                    continue;
+
                 if (word.length() > 40)
                     continue;
 

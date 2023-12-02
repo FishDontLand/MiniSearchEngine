@@ -114,10 +114,10 @@ public class Worker extends cis5550.generic.Worker {
                         endIdx = allKeys.length - 1;
                     }
 
-                    threads[i] = new Thread() {
+                    threads[i] = new Thread("Writer:" + i) {
                         @Override
                         public void run() {
-                            for (int j = startIdx; j < endIdx; j++) {
+                            for (int j = startIdx; j <= endIdx; j++) {
                                 logger.debug("dumping: " + allKeys[j]);
                                 Row row = table.get(allKeys[j]);
                                 if (row == null) {
