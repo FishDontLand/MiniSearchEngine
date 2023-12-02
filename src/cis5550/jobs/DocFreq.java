@@ -72,5 +72,6 @@ public class DocFreq {
 
         FlamePairRDD invertIdx = new FlamePairRDDImpl("pt-invertindex");
         invertIdx.append(docFreq);
+        ctx.getKVS().flush(invertIdx.getName());
     }
 };
