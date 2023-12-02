@@ -2,7 +2,6 @@ package cis5550.jobs;
 
 import cis5550.flame.*;
 import cis5550.generic.Coordinator;
-import cis5550.kvs.KVSClient;
 import cis5550.kvs.Row;
 import cis5550.tools.HTTP;
 import cis5550.tools.Hasher;
@@ -109,13 +108,6 @@ public class Topology {
                 return null;
         });
 
-        FlamePairRDD docIDTable = urlRDD.mapToPairBatch(r-> {
-            return new FlamePair(Hasher.hash(r), r);
-        }).foldByKeyBatch("", (arg, s) -> {
-            return arg.isEmpty() ? s : arg;
-        });
-
-        docIDTable.saveAsTable("docID");
 
         // upload the docID to flame workers
         Vector<String> allWorkers = Coordinator.getWorkers();
@@ -129,7 +121,7 @@ public class Topology {
                 public void run() {
                     try {
                         String coordinatorAddr = ctx.getKVS().getCoordinator();
-                        String reqAddr = workerAddr + "/pairRdd/cache?input=" + docIDTable.getName()  + "&kvsCoordinator=" + coordinatorAddr;
+                        String reqAddr = workerAddr + "/pairRdd/cache?input=" + urlRDD.getName()  + "&kvsCoordinator=" + coordinatorAddr;
                         HTTP.Response res = HTTP.doRequest("POST", reqAddr, null);
                         if (res.body() != null) {
                             responses[k] = new String(res.body());
@@ -149,6 +141,8 @@ public class Topology {
         for (int i = 0; i < allThreads.length; i++) {
             allThreads[i].join();
         }
+
+        urlRDD.saveAsTable("pt-docID");
 
 
         FlameRDD adjacencyList = ctx.fromTableBatch("pt-crawl", r->{
@@ -195,11 +189,10 @@ public class Topology {
             }
             return null;
         });
-        docIDTable.saveAsTable("pt-docID");
+
         adjacencyList.saveAsTable("pt-adjacency");
 
-        FlamePairRDD pageTitles = ctx.fromTableToDiskBatch("pt-crawl", "pt-summary", false, r-> {
-            HashMap<String, String> cache = ctx.getCache();
+        FlamePairRDD pageTitles = ctx.fromTableToTableBatch("pt-crawl", "pt-summary", false, r-> {
             if ((r.get("url") != null) && (r.get("page") != null)) {
                 String content = r.get("page");
 
@@ -221,5 +214,7 @@ public class Topology {
             }
             return null;
         });
+
+        ctx.getKVS().flush(pageTitles.getName());
     }
 }

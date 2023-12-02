@@ -4,7 +4,6 @@ import cis5550.external.PorterStemmer;
 import cis5550.flame.*;
 import cis5550.kvs.KVSClient;
 import cis5550.kvs.Row;
-import cis5550.tools.Hasher;
 
 import java.util.*;
 import java.util.regex.Matcher;
@@ -23,11 +22,10 @@ public class Indexer {
 
         Set<String> blackListSet = new HashSet<String>(Arrays.asList(blackList));
 
-        FlamePairRDD invertIdx = ctx.fromTableToDiskBatch("pt-cleanCrawl", "pt-invertindex", false, r-> {
+        FlamePairRDD invertIdx = ctx.fromTableToTableBatch("pt-cleanCrawl", "pt-invertindex", false, r-> {
             KVSClient client = ctx.getKVS();
             HashMap<String, String> cache = ctx.getCache();
                 String urlId = r.key();
-                System.out.println("working on " + urlId);
                 String pageRank = cache.get(urlId);
                 if (pageRank == null) {
                     pageRank = new String(client.get("pt-pageranks", urlId, "rank"));
@@ -80,6 +78,8 @@ public class Indexer {
 
                 return allRows;
         });
+
+        ctx.getKVS().flush(invertIdx.getName());
 
 
     }

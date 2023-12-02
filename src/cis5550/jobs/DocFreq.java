@@ -18,7 +18,7 @@ public class DocFreq {
 
         Set<String> blackListSet = new HashSet<String>(Arrays.asList(Indexer.blackList));
 
-        FlamePairRDD docFreq = ctx.fromTableToDiskBatch("pt-cleanCrawl", "docFreq", true, r -> {
+        FlamePairRDD docFreq = ctx.fromTableToTableBatch("pt-cleanCrawl", "docFreq", true, r -> {
             KVSClient client = ctx.getKVS();
             HashMap<String, String> cache = ctx.getCache();
             String urlId = r.key();
@@ -63,7 +63,7 @@ public class DocFreq {
             for (String word : wordCounter.keySet()) {
                 Integer wordCount = wordCounter.get(word);
                 Row outputRow = new Row(word);
-                outputRow.put(word, String.valueOf(wordCount));
+                outputRow.put("value", String.valueOf(wordCount));
                 allRows.add(outputRow);
             }
 

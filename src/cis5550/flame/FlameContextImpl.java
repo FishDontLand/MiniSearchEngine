@@ -164,28 +164,15 @@ public class FlameContextImpl implements FlameContext, Serializable{
         return new FlameRDDImpl(output);
     }
     @Override
-    public FlamePairRDDImpl fromTableToDiskBatch(String tableName, String saveName, boolean sumResults, RowToRowIterable lambda) throws Exception {
+    public FlamePairRDDImpl fromTableToTableBatch(String tableName, String saveName, boolean sumResults, RowToRowIterable lambda) throws Exception {
         byte [] serializedLamb = Serializer.objectToByteArray(lambda);
         Map<String, String> params = new HashMap<>();
-        params.put("sum", "true");
+        if (sumResults)
+            params.put("sum", "true");
         FlameContextImpl.invokeOperation("/fromTableToDiskBatch", tableName, saveName, serializedLamb, params);
         return new FlamePairRDDImpl(saveName);
     }
 
-    public FlamePairRDD aggregateToPairBatch(String tableName, FlameContext.RowToIterable lambda) throws Exception {
-        byte [] serializedLamb = Serializer.objectToByteArray(lambda);
-        String output = getID();
-        FlameContextImpl.invokeOperation("/aggregateToPairBatch", tableName, output, serializedLamb, new HashMap<>());
-        return new FlamePairRDDImpl(output);
-    };
-
-    @Override
-    public FlamePairRDD readTableAsFlamePair(String tableName, RowToString lambda) throws Exception {
-        byte [] serializedLamb = Serializer.objectToByteArray(lambda);
-        String output = getID();
-        FlameContextImpl.invokeOperation("/fromTableBatch", tableName, output, serializedLamb, new HashMap<>());
-        return new FlamePairRDDImpl(output);
-    }
 
     @Override
     public FlamePairRDD readRowsAsFlamePair(String tableName, RowToRow lambda) throws Exception {
