@@ -332,7 +332,7 @@ public class KVSClient implements KVS {
     if (!haveWorkers)
       downloadWorkers();
 
-    byte[] response = HTTP.doRequest("PUT", "http://"+workers.elementAt(workerIndexForKey(row.key())).address+"/data/"+tableName, row.toByteArray()).body();
+    byte[] response = HTTP.doRequest("PUT", "http://"+workers.elementAt(workerIndexForKey(row.key())).address+"/rowData/"+tableName, row.toByteArray()).body();
     String result = new String(response);
     if (!result.equals("OK")) 
       throw new RuntimeException("PUT returned something other than OK: "+result);

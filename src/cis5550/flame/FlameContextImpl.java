@@ -1,6 +1,7 @@
 package cis5550.flame;
 
 import cis5550.kvs.KVSClient;
+import cis5550.kvs.Row;
 import cis5550.tools.HTTP;
 import cis5550.tools.Logger;
 import cis5550.tools.Partitioner;
@@ -126,6 +127,9 @@ public class FlameContextImpl implements FlameContext, Serializable{
     }
 
     @Override
+    public HashMap<String, Map<String, String>> getMapCache() {return Coordinator.mapCache;};
+
+    @Override
     public void output(String s) {
         this.buffer.append(s);
     }
@@ -171,6 +175,12 @@ public class FlameContextImpl implements FlameContext, Serializable{
             params.put("sum", "true");
         FlameContextImpl.invokeOperation("/fromTableToDiskBatch", tableName, saveName, serializedLamb, params);
         return new FlamePairRDDImpl(saveName);
+    }
+
+    @Override
+    public void append(String tableName, FlameRDD.StringToIterable lambda) throws Exception {
+        byte [] serializedLamb = Serializer.objectToByteArray(lambda);
+        FlameContextImpl.invokeOperation("/append", tableName, null, serializedLamb, new HashMap<>());
     }
 
 

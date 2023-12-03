@@ -8,6 +8,7 @@ import java.lang.reflect.*;
 
 import static cis5550.webserver.Server.*;
 import cis5550.kvs.KVSClient;
+import cis5550.kvs.Row;
 import cis5550.tools.*;
 
 class Coordinator extends cis5550.generic.Coordinator {
@@ -20,6 +21,7 @@ class Coordinator extends cis5550.generic.Coordinator {
   static int nextJobID = 1;
   public static KVSClient kvs;
   public static HashMap<String, String> cache = new HashMap<>();
+  public static HashMap<String, Map<String, String>> mapCache = new HashMap<>();
 
 	public static void main(String args[]) {
 

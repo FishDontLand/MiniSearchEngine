@@ -690,6 +690,32 @@ public class Worker extends cis5550.generic.Worker {
             return null;
         });
 
+        post("/append", (req, res)-> {
+            Coordinator.kvs = new KVSClient(req.queryParams("kvsCoordinator"));
+            String input = req.queryParams("input");
+            FlameRDD.StringToIterable lamb = (FlameRDD.StringToIterable) Serializer.byteArrayToObject(req.bodyAsBytes(), myJAR);
+            Iterator<Row> allRows = Coordinator.kvs.scan(input, req.queryParams("from"),
+                    req.queryParams("to"));
+            List<Row> output = new LinkedList<>();
+            while(allRows.hasNext()) {
+                Row r = allRows.next();
+                Iterable<String> iter = lamb.op(r.get("value"));
+                for (String s : iter) {
+                    Row outputRow = new Row(getID());
+                    outputRow.put("value", s);
+                    output.add(outputRow);
+                    if (output.size() > batchSize) {
+                        Coordinator.kvs.put(input, output, false);
+                        output = new LinkedList<>();
+                    }
+                }
+            }
+            if (!output.isEmpty()) {
+                Coordinator.kvs.put(input, output, false);
+            }
+            return null;
+        });
+
         post("/pairRdd/cogroup", (req, res)-> {
             Coordinator.kvs = new KVSClient(req.queryParams("kvsCoordinator"));
             Iterator<Row> allRows2 = Coordinator.kvs.scan(req.queryParams("other"), req.queryParams("from"),

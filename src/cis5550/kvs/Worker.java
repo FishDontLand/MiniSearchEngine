@@ -279,6 +279,22 @@ public class Worker extends cis5550.generic.Worker {
             }
         });
 
+        Server.put("/rowData/:table", (req, res) -> {
+            String tableName = req.params("table");
+            logger.info("Streaming PUT('" + tableName + "')");
+            createTableIfNecessary(tableName, false);
+            ByteArrayInputStream stream = new ByteArrayInputStream(req.bodyAsBytes());
+
+            while(true) {
+                Row r = Row.readFrom(stream);
+                if (r == null) {
+                    return "OK";
+                }
+
+                putRow(tableName, r, false, false);
+            }
+        });
+
         Server.put("/data/:table", (req, res) -> {
             String tableName = req.params("table");
             String addUpStr = req.queryParams("addUp");

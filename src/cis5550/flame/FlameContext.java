@@ -10,12 +10,18 @@ public interface FlameContext {
 
   public HashMap<String, String> getCache();
 
+  public HashMap<String, Map<String, String>> getMapCache();
+
   public interface RowToString extends Serializable {
     String op(Row r) throws IOException;
   };
 
   public interface RowToIterable extends Serializable {
     Iterable<FlamePair> op(Row r) throws Exception;
+  }
+
+  public interface RowToStrIterable extends Serializable {
+    Iterable<String> op(Row r) throws Exception;
   }
 
   public interface RowToRow extends Serializable {
@@ -50,6 +56,8 @@ public interface FlameContext {
 
   public FlameRDD fromTable(String tableName, RowToString lambda) throws Exception;
   public FlameRDD fromTableBatch(String tableName, RowToString lambda) throws Exception;
+
+  public void append(String tableName, FlameRDD.StringToIterable lambda) throws Exception;
 
   public FlamePairRDDImpl fromTableToTableBatch(String tableName, String outputName, boolean sumResults, RowToRowIterable lambda) throws Exception;
 
