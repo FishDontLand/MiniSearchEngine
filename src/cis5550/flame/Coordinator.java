@@ -5,6 +5,7 @@ import java.util.*;
 import java.net.*;
 import java.io.*;
 import java.lang.reflect.*;
+import java.util.concurrent.ConcurrentHashMap;
 
 import static cis5550.webserver.Server.*;
 import cis5550.kvs.KVSClient;
@@ -20,8 +21,8 @@ class Coordinator extends cis5550.generic.Coordinator {
 
   static int nextJobID = 1;
   public static KVSClient kvs;
-  public static HashMap<String, String> cache = new HashMap<>();
-  public static HashMap<String, Map<String, String>> mapCache = new HashMap<>();
+  public static ConcurrentHashMap<String, String> cache = new ConcurrentHashMap<>();
+  public static ConcurrentHashMap<String, Map<String, String>> mapCache = new ConcurrentHashMap<>();
 
 	public static void main(String args[]) {
 

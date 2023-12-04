@@ -9,6 +9,7 @@ import cis5550.tools.Logger;
 import cis5550.tools.URLParser;
 
 import java.util.*;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -146,7 +147,7 @@ public class Topology {
 
 
         FlameRDD adjacencyList = ctx.fromTableBatch("pt-crawl", r->{
-            HashMap<String, String> cache = ctx.getCache();
+            ConcurrentHashMap<String, String> cache = ctx.getCache();
             if ((r.get("url") != null) && (r.get("page") != null)) {
                 String content = r.get("page");
                 String source = r.get("url");

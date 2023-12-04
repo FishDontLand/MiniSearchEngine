@@ -10,6 +10,7 @@ import cis5550.tools.Serializer;
 import java.io.Serializable;
 import java.time.LocalDateTime;
 import java.util.*;
+import java.util.concurrent.ConcurrentHashMap;
 
 public class FlameContextImpl implements FlameContext, Serializable{
 
@@ -88,7 +89,7 @@ public class FlameContextImpl implements FlameContext, Serializable{
             }
 
 
-            allThreads[i] = new Thread() {
+            allThreads[i] = new Thread("Workers Thread:" + i) {
                 @Override
                 public void run() {
                     try {
@@ -122,12 +123,12 @@ public class FlameContextImpl implements FlameContext, Serializable{
     }
 
     @Override
-    public HashMap<String, String> getCache() {
+    public ConcurrentHashMap<String, String> getCache() {
         return Coordinator.cache;
     }
 
     @Override
-    public HashMap<String, Map<String, String>> getMapCache() {return Coordinator.mapCache;};
+    public ConcurrentHashMap<String, Map<String, String>> getMapCache() {return Coordinator.mapCache;};
 
     @Override
     public void output(String s) {

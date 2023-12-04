@@ -2,15 +2,17 @@ package cis5550.flame;
 
 import java.util.*;
 import java.io.*;
+import java.util.concurrent.ConcurrentHashMap;
+
 import cis5550.kvs.Row;
 import cis5550.kvs.KVSClient;
 
 public interface FlameContext {
   public KVSClient getKVS();
 
-  public HashMap<String, String> getCache();
+  public ConcurrentHashMap<String, String> getCache();
 
-  public HashMap<String, Map<String, String>> getMapCache();
+  public ConcurrentHashMap<String, Map<String, String>> getMapCache();
 
   public interface RowToString extends Serializable {
     String op(Row r) throws IOException;

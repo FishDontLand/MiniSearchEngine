@@ -9,19 +9,26 @@ import java.io.InputStream;
 import java.net.*;
 import java.time.LocalTime;
 import java.util.*;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 public class Crawler {
-    public static List<String> extractUrls(String htmlContent) {
-        List<String> urls = new ArrayList<>();
 
+    public static List<String> extractUrls(String htmlContent, double ratio) {
+        Random random = new Random();
+        List<String> urls = new ArrayList<>();
         // Regular expression to match URLs within anchor tags
-        Pattern pattern = Pattern.compile("<a\\s+(?:[^>]*?\\s+)?href=([\"'])(.*?)\\1", Pattern.CASE_INSENSITIVE);
+        Pattern pattern = Pattern.compile("<a .*?>", Pattern.DOTALL);
+        Pattern hrefPattern = Pattern.compile("href=\"(.+?)\"");
         Matcher matcher = pattern.matcher(htmlContent);
 
         while (matcher.find()) {
-            urls.add(matcher.group(2));
+            String tag = matcher.group(0);
+            Matcher hrefMatcher = hrefPattern.matcher(tag);
+            if (hrefMatcher.find() && random.nextDouble(1.0) < ratio) {
+                urls.add(hrefMatcher.group(1));
+            }
         }
 
         return urls;
@@ -75,6 +82,7 @@ public class Crawler {
                 result.put("responseCode", 800);
                 result.put("length", 0);
                 result.put("contentType", "non english content");
+                connection.disconnect();
                 return result;
             }
             result.put("responseCode", responseCode);
@@ -208,8 +216,6 @@ public class Crawler {
 
         FlameRDD urlQueue = context.parallelize(Arrays.asList(args));
         FlameRDD tmpRdd = urlQueue;
-        Map<String, Map<String, String>> hostCache = context.getMapCache();
-        Map<String, String> linkCache = context.getCache();
         while (true) {
             int urlCount = urlQueue.count();
             if (urlCount == 0) {
@@ -217,16 +223,18 @@ public class Crawler {
             }
             LocalTime currentTimePrint = LocalTime.now();
             System.out.println(currentTimePrint + " urlQueue count: " + urlCount);
+            final double sampleRatio;
             if (urlCount > 100) {
-                double sampleRatio = 100.0 / urlCount;
+                sampleRatio = 100.0 / urlCount;
                 System.out.println("sampleRatio: " + sampleRatio);
-                tmpRdd = urlQueue.sample(sampleRatio);
-                urlQueue.destroy();
+            } else {
+                sampleRatio = 1.0;
             }
             urlQueue = tmpRdd.flatMap(url -> {
+                ConcurrentHashMap<String, Map<String, String>> hostCache = context.getMapCache();
+                ConcurrentHashMap<String, String> linkCache = context.getCache();
                 KVSClient client = context.getKVS();
                 System.out.println("Start of urlQueue.flatMap");
-                System.out.println("working on: " + url);
                 List<String> newUrls = new ArrayList<>();
 
                 try {
@@ -263,6 +271,7 @@ public class Crawler {
                             String robotsTxtContent = new String(inputStream.readAllBytes());
                             hostParams.put("robotsTxt", robotsTxtContent);
                         }
+                        connection.disconnect();
                     }
                     if (!isUrlAllowed(hostParams, "cis5550-crawler", urlPath)) {
                         System.out.println("robot blocked" + urlPath);
@@ -318,7 +327,7 @@ public class Crawler {
                     if (responseCode >= 300 && responseCode <= 308) {  // Handling redirect
                         String location = (String) checkResult.get("location");
                         client.putRow("pt-crawl", row);
-                        linkCache.put(row.key(), null);
+                        linkCache.put(row.key(), "");
                         newUrls.add(location);
                     } else if (responseCode == 200) {  // Proceed for 200 OK
                         // Issue a GET after HEAD 200
@@ -327,10 +336,10 @@ public class Crawler {
                         connection.setRequestProperty("User-Agent", "cis5550-crawler"); // Set User-Agent header
                         connection.setConnectTimeout(250); // 5 seconds connect timeout 3030
                         connection.setReadTimeout(500); // 10 seconds read timeout
-//                        long start = System.currentTimeMillis();
+                        long start = System.currentTimeMillis();
                         responseCode = connection.getResponseCode();
-//                        long end = System.currentTimeMillis();
-//                        System.out.println("time spent to fetch page content: " + (end - start));
+                        long end = System.currentTimeMillis();
+                        System.out.println("time spent to fetch page content: " + (end - start));
                         if (responseCode == 200) {
                             InputStream inputStream = connection.getInputStream();
 
@@ -344,11 +353,11 @@ public class Crawler {
                                 row.put("page", pageContent);
                             }
                             client.putRow("pt-crawl", row);
-                            linkCache.put(row.key(), null);
+                            linkCache.put(row.key(), "");
 
                             // Extract URL
 //                            start = System.currentTimeMillis();
-                            List<String> extractedUrls = extractUrls(pageContent);
+                            List<String> extractedUrls = extractUrls(pageContent, sampleRatio);
 //                            end = System.currentTimeMillis();
 //                            System.out.println("extract urls takes: " + (end - start));
                             for (String extractedUrl : extractedUrls) {
@@ -368,9 +377,10 @@ public class Crawler {
                             }
                             System.out.println("finish handling " + newUrls.size() + " " + url);
                         }
+                        connection.disconnect();
                     } else {
                         client.putRow("pt-crawl", row);
-                        linkCache.put(row.key(), null);
+                        linkCache.put(row.key(), "");
                     }
                     hostParams.put("lastAccessTime", String.valueOf(System.currentTimeMillis()));
                 } catch (Exception e) {
@@ -380,6 +390,7 @@ public class Crawler {
                 return newUrls;
             });
             tmpRdd.destroy();
+            tmpRdd = urlQueue;
         }
     }
 }

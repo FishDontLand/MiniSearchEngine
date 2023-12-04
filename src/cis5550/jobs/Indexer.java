@@ -6,6 +6,7 @@ import cis5550.kvs.KVSClient;
 import cis5550.kvs.Row;
 
 import java.util.*;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -24,7 +25,7 @@ public class Indexer {
 
         FlamePairRDD invertIdx = ctx.fromTableToTableBatch("pt-cleanCrawl", "pt-invertindex", false, r-> {
             KVSClient client = ctx.getKVS();
-            HashMap<String, String> cache = ctx.getCache();
+            ConcurrentHashMap<String, String> cache = ctx.getCache();
                 String urlId = r.key();
                 String pageRank = cache.get(urlId);
                 if (pageRank == null) {

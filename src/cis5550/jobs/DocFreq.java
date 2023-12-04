@@ -8,6 +8,7 @@ import cis5550.kvs.KVSClient;
 import cis5550.kvs.Row;
 
 import java.util.*;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -20,7 +21,7 @@ public class DocFreq {
 
         FlamePairRDD docFreq = ctx.fromTableToTableBatch("pt-cleanCrawl", "docFreq", true, r -> {
             KVSClient client = ctx.getKVS();
-            HashMap<String, String> cache = ctx.getCache();
+            ConcurrentHashMap<String, String> cache = ctx.getCache();
             String urlId = r.key();
             System.out.println("working on " + urlId);
             String pageRank = cache.get(urlId);
