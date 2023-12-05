@@ -642,7 +642,7 @@ public class Worker extends cis5550.generic.Worker {
             Iterator<Row> allRows = Coordinator.kvs.scan(req.queryParams("input"));
             while (allRows.hasNext()) {
                 Row r = allRows.next();
-                Coordinator.cache.put(r.key(), null);
+                Coordinator.cache.put(r.key(), "");
             }
             return null;
         });

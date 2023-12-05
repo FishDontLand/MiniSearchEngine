@@ -294,6 +294,12 @@ public class Crawler {
                         if (hostParams.get("crawlDelay") != null) {
                             delayMills = (long) (Float.parseFloat(hostParams.get("crawlDelay")) * 1000);
                         }
+                        // if wait too long, abort the current iteration
+                        if (currentTime - lastAccessTime < delayMills - 500) {
+                            System.out.println("abort accessing " + url + ", need to wait more than 500 ms");
+                            return newUrls;
+                        }
+
                         if (currentTime - lastAccessTime < delayMills) {
                             long shouldWaitMS = delayMills - (currentTime - lastAccessTime);
                             System.out.println("crawlDelay: " + shouldWaitMS);
