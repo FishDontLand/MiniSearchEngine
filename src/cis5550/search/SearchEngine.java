@@ -1,5 +1,6 @@
 package cis5550.search;
 
+import cis5550.jobs.Indexer;
 import cis5550.kvs.KVSClient;
 import cis5550.kvs.Row;
 import cis5550.tools.Hasher;
@@ -18,8 +19,10 @@ public class SearchEngine {
     private static int MAX_SEARCH_RESUTTS = 200;
     private static KVSClient client;
 
+    private static Set<String> blackList = new HashSet<>(Arrays.asList(Indexer.blackList));
+
     private static double corpusSize;
-    private static int MAX_CHARS = 100000;
+    private static int MAX_CHARS = 200000;
     public static void main(String[] args) throws IOException {
         int portNum = Integer.valueOf(args[0]);
         client = new KVSClient(args[1]);
@@ -48,8 +51,12 @@ public class SearchEngine {
         int counter = 0;
         List<Thread> threadList = new LinkedList<>();
         List<String> validSearchTerms = new LinkedList<>();
+        int origSearchLen = 0;
         for (String s : searchTerms) {
             if (s.isEmpty())
+                continue;
+            origSearchLen++;
+            if (blackList.contains(s))
                 continue;
             counter ++;
             if (counter == MAX_SEARCH_TERM)
@@ -190,7 +197,21 @@ public class SearchEngine {
         Map<String, Integer> locToDisplay = new HashMap<>();
 
         Map<String, Double> finalScore = new HashMap<>();
-        int scanWindowLen = validSearchTerms.size();
+        Map<String, String> scoreDeompose = new HashMap<>();
+        Map<String, Integer> termMinLocInQuery = new HashMap<>();
+        Map<String, Integer> termMaxlocInQuery = new HashMap<>();
+
+        for (int i = 0; i < validSearchTerms.size(); i++) {
+            String term = validSearchTerms.get(i);
+            stemmer.add(term.toCharArray(), term.length());
+            stemmer.stem();
+            String stemTerm = stemmer.toString();
+            termMaxlocInQuery.put(stemTerm, i);
+            if (!termMinLocInQuery.containsKey(stemTerm)) {
+                termMinLocInQuery.put(stemTerm, i);
+            }
+        }
+
 
         for (String linkId : tfIdfBeforeNorm.keySet()) {
             Map<String, List<Integer>> wordLocMap = wordLocs.get(linkId);
@@ -203,29 +224,52 @@ public class SearchEngine {
             }
 
             Integer bestLoc = null;
+            Set<String> bestMatch = null;
             int bestScore = -1;
+            int scanWindowLen = origSearchLen;
             for (Integer loc : invWordLocMap.keySet()) {
-                int score = 0;
                 Set<String> matchTerms = new HashSet<>();
                 for (int i = -scanWindowLen + 1; i <= scanWindowLen - 1; i++) {
                     if (invWordLocMap.containsKey(loc + i)) {
-                        String term = invWordLocMap.get(loc + i);
-                        if (!matchTerms.contains(term)) {
+                        if (i < 0) {
+                            String term = invWordLocMap.get(loc + i);
+                            if (termMinLocInQuery.get(term) < loc) {
+                                matchTerms.add(term);
+                            }
+                        } else if (i > 0) {
+                            String term = invWordLocMap.get(loc + i);
+                            if (termMaxlocInQuery.get(term) > loc) {
+                                matchTerms.add(term);
+                            }
+                        } else {
+                            String term = invWordLocMap.get(loc + i);
                             matchTerms.add(term);
-                            score ++;
                         }
                     }
                 }
-                if (score > bestScore) {
+                if (matchTerms.size() > bestScore) {
                     bestLoc = loc;
-                    bestScore = score;
+                    bestScore = matchTerms.size();
+                    bestMatch = matchTerms;
                 }
             }
+            double maxPageRankContribution = Math.log(allPageRanks.get(linkId));
+            if (maxPageRankContribution > 3)
+                maxPageRankContribution = 3;
+            double searchTermContribution = 20 * Math.log(1 + (double) bestScore / validSearchTerms.size());
+            double tfIdfContribution = Math.log(tfIdfBeforeNorm.get(linkId)) - 0.5 * Math.log(l2Square.get(linkId));
+            double searchFreqContribution = 0.5 * Math.log(numSearchTerms.get(linkId));
 
-            double score = 10 * Math.log(1 + bestScore / validSearchTerms.size()) + Math.log(tfIdfBeforeNorm.get(linkId)) - 0.5 * Math.log(l2Square.get(linkId))
-                            + Math.log(allPageRanks.get(linkId)) + 0.5 * Math.log(numSearchTerms.get(linkId));
+            double score = searchTermContribution + tfIdfContribution + tfIdfContribution
+                            + maxPageRankContribution + searchFreqContribution;
+
             finalScore.put(linkId, score);
             locToDisplay.put(linkId, bestLoc);
+            String scoreDetailStr = "total:" + score + " " + " PageRankContribution:" + maxPageRankContribution
+                    + " searchTermContribution:" + searchTermContribution + " tfIdfContribution:" + tfIdfContribution
+                    + " searchFreqContribution" + searchFreqContribution + " scanWindow:" + scanWindowLen
+                    + " bestScore:" + bestScore + " bestMatch:" + bestMatch.toString().replace(",", " ");
+            scoreDeompose.put(linkId, scoreDetailStr);
         }
 
         String[] allDocs = finalScore.keySet().toArray(new String[0]);
@@ -244,11 +288,12 @@ public class SearchEngine {
 
 
         int rank = 1;
-        client.put(outputTableName, "0", "value", String.valueOf(allDocs.length));
+        String tableSize = allDocs.length < MAX_SEARCH_RESUTTS ? String.valueOf(allDocs.length) : String.valueOf(MAX_SEARCH_RESUTTS);
+        client.put(outputTableName, "0", "value", tableSize);
         for (String doc : allDocs) {
             if (rank == MAX_SEARCH_RESUTTS)
                 break;
-            client.put(outputTableName, String.valueOf(rank), "value", doc + "," + finalScore.get(doc) + "," + locToDisplay.get(doc));
+            client.put(outputTableName, formatRank(rank), "value", doc + "," + scoreDeompose.get(doc) + "," + locToDisplay.get(doc));
             rank ++;
         }
         return outputTableName;
@@ -259,12 +304,12 @@ public class SearchEngine {
             String encodedQuery = req.queryParams("query");
             // set up the value of starting row and end row
             int defaultOffSet = 10;
-            String startRow = req.queryParams("start");
-            if (startRow == null)
-                startRow = "1";
-            String endRow = req.queryParams("end");
-            if (endRow == null)
-                endRow = String.valueOf(Integer.valueOf(startRow) + defaultOffSet - 1);
+            String startRowStr = req.queryParams("start");
+            int startRow = startRowStr == null ? 1 : Integer.parseInt(startRowStr);
+
+            String endRowStr = req.queryParams("end");
+            int endRow = endRowStr == null ? defaultOffSet - 1 + startRow : Integer.parseInt(endRowStr);
+
             String query = URLDecoder.decode(encodedQuery);
             Map<String, Double> score = new HashMap<>();
             String outputTable = getSearchResult(query);
@@ -275,25 +320,25 @@ public class SearchEngine {
             int numObs = Integer.valueOf(r.get("value"));
 
             // adjust the value of start row and end row if they fall outside the normal range
-            if (Integer.valueOf(startRow) > numObs){
-                endRow = String.valueOf(numObs);
-                startRow = String.valueOf(numObs - defaultOffSet + 1);
+            if (startRow > numObs){
+                endRow = numObs;
+                startRow = numObs - defaultOffSet + 1;
             }
-            if (Integer.valueOf(endRow) > numObs) {
-                endRow = String.valueOf(numObs);
+            if (endRow > numObs) {
+                endRow = numObs;
             }
 
             StringBuffer buffer = new StringBuffer();
-            for (int i = Integer.valueOf(startRow); i <= Integer.valueOf(endRow); i++) {
-                if (i > Integer.valueOf(startRow))
+            for (int i = startRow; i <= endRow; i++) {
+                if (i > startRow)
                     buffer.append("\n");
-                Row entry = client.getRow(outputTable, String.valueOf(i));
+                Row entry = client.getRow(outputTable, formatRank(i));
                 String[] urlRankAndWordLocs = entry.get("value").split(",");
                 String hashedURL = urlRankAndWordLocs[0];
                 String finalScore = urlRankAndWordLocs[1];
                 int wordLoc = Integer.valueOf(urlRankAndWordLocs[2]);
                 buffer.append(hashedURL + "\n");
-                buffer.append(new String(client.get("pt-docID", hashedURL, "aggregatedValue")) + "\n");
+                buffer.append(new String(client.get("pt-docID", hashedURL, "value")) + "\n");
                 buffer.append(finalScore + "\n");
                 String value = client.getRow("pt-cleanCrawl", hashedURL).get("value");
                 String[] words = value.split(" ");
@@ -322,10 +367,6 @@ public class SearchEngine {
                         }
                     }
                 }
-
-                if (buffer.length() > 5000) {
-                    res.write(buffer.toString().getBytes());
-                }
             }
 
             if (!buffer.isEmpty())
@@ -340,6 +381,16 @@ public class SearchEngine {
            res.write(page);
            return "OK";
         });
+    }
+
+    private static String formatRank(int rank) {
+        String rankStr = Integer.toBinaryString(rank);
+        long maxLen = Math.round(Math.log(MAX_SEARCH_RESUTTS) / Math.log(2));
+        String prefix = "";
+        for (int i = rankStr.length(); i <= maxLen; i++) {
+            prefix += "0";
+        }
+        return prefix + rankStr;
     }
 
 }
