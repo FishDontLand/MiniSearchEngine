@@ -50,7 +50,7 @@ public class SearchEngine {
         // only search results based on the first 5 terms
         int counter = 0;
         List<Thread> threadList = new LinkedList<>();
-        Set<String> validSearchTerms = new HashSet<>();
+        HashMap<String, String> validSearchTerms = new HashMap<>();
         int origSearchLen = 0;
         for (String s : searchTerms) {
             if (s.isEmpty())
@@ -62,12 +62,11 @@ public class SearchEngine {
             if (counter == MAX_SEARCH_TERM)
                 break;
 
-            validSearchTerms.add(s);
 
             stemmer.add(s.toCharArray(), s.length());
             stemmer.stem();
-            s = stemmer.toString();
-            final String searchTerm = s;
+            final String searchTerm = stemmer.toString();
+            validSearchTerms.put(s, searchTerm);
             Thread newThread = new Thread("search for word " + s) {
                 public void run(){
                     // TODO: getting all the rows can be parallelized
@@ -199,29 +198,22 @@ public class SearchEngine {
         Map<String, Double> finalScore = new HashMap<>();
         Map<String, String> scoreDeompose = new HashMap<>();
         Map<String, Map<String, Set<Integer>>> relDisTMap = new HashMap<>();
-        Map<String, String> wordStemMap = new HashMap<>();
 
-        for (String term : validSearchTerms) {
-            stemmer.add(term.toCharArray(), term.length());
-            stemmer.stem();
-            String stemTerm = stemmer.toString();
-            wordStemMap.put(term, stemTerm);
-        }
 
         for (int i = 0; i < searchTerms.length; i++) {
             String term1 = searchTerms[i];
-                if (!validSearchTerms.contains(term1))
+                if (!validSearchTerms.containsKey(term1))
                     continue;
             for (int j = 0; j < searchTerms.length; j++) {
                 String term2 = searchTerms[j];
-                if (!validSearchTerms.contains(term2))
+                if (!validSearchTerms.containsKey(term2))
                     continue;
-                if (!relDisTMap.containsKey(term1))
-                    relDisTMap.put(term1, new HashMap<>());
-                Map<String, Set<Integer>> distToTerm = relDisTMap.get(term1);
-                if (!distToTerm.containsKey(term2))
-                    distToTerm.put(term2, new HashSet<>());
-                Set<Integer> dists = distToTerm.get(term2);
+                if (!relDisTMap.containsKey(validSearchTerms.get(term1)))
+                    relDisTMap.put(validSearchTerms.get(term1), new HashMap<>());
+                Map<String, Set<Integer>> distToTerm = relDisTMap.get(validSearchTerms.get(term1));
+                if (!distToTerm.containsKey(validSearchTerms.get(term2)))
+                    distToTerm.put(validSearchTerms.get(term2), new HashSet<>());
+                Set<Integer> dists = distToTerm.get(validSearchTerms.get(term2));
                 dists.add(j - i);
             }
         }
@@ -241,6 +233,7 @@ public class SearchEngine {
             TreeMap<Integer, String> termLocs = null;
             int scanWindowLen = origSearchLen;
             double bestScore = 0.0;
+            int bestHits = 0;
 
             for (Integer loc : invWordLocMap.keySet()) {
                 TreeMap<Integer, String> locsInPage = new TreeMap();
@@ -270,16 +263,27 @@ public class SearchEngine {
                         }
                     }
                 }
+
                 if (score > bestScore) {
                     bestLoc = loc;
                     bestScore = score;
                     termLocs = locsInPage;
+                    bestHits = 1;
+                } else if (score > bestScore - 0.1) {
+                    bestHits += 1;
                 }
             }
+
+            double bonus = (double) bestHits / validSearchTerms.size();
+            if (bonus > 10) {
+                bonus = 10;
+            }
+
+
             double maxPageRankContribution = Math.log(allPageRanks.get(linkId));
             if (maxPageRankContribution > 3)
                 maxPageRankContribution = 3;
-            double searchTermContribution = 10 * Math.log(1 + (double) bestScore / validSearchTerms.size());
+            double searchTermContribution = (5 + bonus) * Math.log(1 + (double) bestScore / validSearchTerms.size());
             double tfIdfContribution = Math.log(tfIdfBeforeNorm.get(linkId)) - 0.5 * Math.log(l2Square.get(linkId));
             double searchFreqContribution = 0.5 * Math.log(numSearchTerms.get(linkId));
 
@@ -291,6 +295,7 @@ public class SearchEngine {
             String scoreDetailStr = "total:" + score + " " + " PageRankContribution:" + maxPageRankContribution
                     + " searchTermContribution:" + searchTermContribution + " tfIdfContribution:" + tfIdfContribution
                     + " searchFreqContribution" + searchFreqContribution + " scanWindow:" + scanWindowLen
+                    + " bestHits:" + bestHits
                     + " bestScore:" + bestScore + " bestMatch:" + termLocs.toString().replace(",", " ");
             scoreDeompose.put(linkId, scoreDetailStr);
         }
