@@ -38,7 +38,7 @@ public class SearchEngine {
             return outputTableName;
 
         String queryWithoutPunc = query.replaceAll("[\\p{Punct}]", " ");
-        String[] searchTerms = queryWithoutPunc.split(" ");
+        String[] searchTerms = queryWithoutPunc.toLowerCase().split(" ");
         PorterStemmer stemmer = new PorterStemmer();
 
         Map<String, Double> l2Square = new HashMap<>();
