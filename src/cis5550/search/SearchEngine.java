@@ -132,9 +132,15 @@ public class SearchEngine {
                         String linkId = allInfo.substring(offSet, separatorIdx);
                         Double pageRank = Double.valueOf(attributes[0]);
                         double termFreq = Double.valueOf(attributes[1]);
+                        if (termFreq < 0) {
+                            System.out.println("gg");
+                        }
                         String[] locs = attributes[2].split(" ");
 
                         Double idf = Math.log(corpusSize / documentFreq);
+                        if (idf < 0) {
+                            System.out.println("gg");
+                        }
 
                         allPageRanks.putIfAbsent(linkId, pageRank);
                          synchronized(tfIdfBeforeNorm) {

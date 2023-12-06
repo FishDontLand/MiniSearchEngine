@@ -32,7 +32,7 @@ public class DocFreq {
             String cleanPage = r.get("value");
             String[] allWords = cleanPage.split(" ");
             PorterStemmer stemmer = new PorterStemmer();
-            Map<String, Integer> wordCounter = new HashMap<>();
+            Set<String> wordSet = new HashSet<>();
             for (int i = 0; i < allWords.length; i++) {
                 String word = allWords[i];
                 if (word.isEmpty())
@@ -52,22 +52,16 @@ public class DocFreq {
                     stemmer.add(word.toCharArray(), word.length());
                     stemmer.stem();
                     String stemmedStr = new String(stemmer.toString());
-
-                    if (!wordCounter.containsKey(stemmedStr)) {
-                        wordCounter.put(stemmedStr, 1);
-                    } else {
-                        wordCounter.put(stemmedStr, wordCounter.get(stemmedStr) + 1);
-                    }
+                    wordSet.add(stemmedStr);
                 }
 
             }
 
             // To be continued
             List<Row> allRows = new LinkedList<>();
-            for (String word : wordCounter.keySet()) {
-                Integer wordCount = wordCounter.get(word);
+            for (String word : wordSet) {
                 Row outputRow = new Row(word);
-                outputRow.put("value", String.valueOf(wordCount));
+                outputRow.put("value", "1");
                 allRows.add(outputRow);
             }
 
