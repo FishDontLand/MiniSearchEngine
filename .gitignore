@@ -1,0 +1,8 @@
+.DS_Store
+.vscode
+.devcontainer
+/worker*
+*.jar
+/out
+.idea
+*.iml

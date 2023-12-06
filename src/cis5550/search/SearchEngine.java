@@ -20,6 +20,7 @@ public class SearchEngine {
     private static KVSClient client;
 
     private static Set<String> blackList = new HashSet<>(Arrays.asList(Indexer.blackList));
+    // static public List<String> wordList = new ArrayList<String>();
 
     private static double corpusSize;
     private static int MAX_CHARS = 200000;
@@ -27,12 +28,20 @@ public class SearchEngine {
         int portNum = Integer.valueOf(args[0]);
         client = new KVSClient(args[1]);
         corpusSize = Double.valueOf(new String(client.get("pt-summary", "pageNum", "value")));
-        Server.port(portNum);
-        Server.staticFiles.location("staticFiles");
+        // Server.securePort(443);
+        Server.port(80);
+        // Server.staticFiles.location("staticFiles");
+
+        // Iterator<Row> itr = client.scan("pt-invertindex");
+        // while (itr.hasNext()) {
+        //     Row currentRow = itr.next();
+        //     wordList.add(currentRow.key());
+        // }
+        // Collections.sort(wordList);
         registerRoutes();
     }
 
-    private static String getSearchResult(String query) throws Exception{
+    private static String getSearchResult(String query) throws Exception {
         String outputTableName = Hasher.hash(query);
         if (client.existsRow(outputTableName, "0"))
             return outputTableName;
@@ -58,6 +67,17 @@ public class SearchEngine {
             origSearchLen++;
             if (blackList.contains(s))
                 continue;
+
+            // int index = 0;
+            // if (wordList.contains(s)) {
+            //     index = wordList.indexOf(s);
+            // } else {
+            //     index = -1 * ((Collections.binarySearch(wordList, s))) - 1;
+            // }
+            // if (index > wordList.size() - 1) {
+            //     index = wordList.size() - 1;
+            // }
+            // System.out.println(wordList.get(index));
             counter ++;
             if (counter == MAX_SEARCH_TERM)
                 break;
@@ -68,7 +88,7 @@ public class SearchEngine {
             final String searchTerm = stemmer.toString();
             validSearchTerms.put(s, searchTerm);
             Thread newThread = new Thread("search for word " + s) {
-                public void run(){
+                public void run() {
                     // TODO: getting all the rows can be parallelized
                     byte[] content;
                     int maxNumDigit = 20;
@@ -136,46 +156,46 @@ public class SearchEngine {
                         Double idf = Math.log(corpusSize / documentFreq);
 
                         allPageRanks.putIfAbsent(linkId, pageRank);
-                         synchronized(tfIdfBeforeNorm) {
+                        synchronized (tfIdfBeforeNorm) {
 
-                             if (!tfIdfBeforeNorm.containsKey(linkId)) {
-                                 tfIdfBeforeNorm.put(linkId, termFreq * idf);
-                             } else {
-                                 // update tfidf
-                                 Double currentTfIdf = tfIdfBeforeNorm.get(linkId);
-                                 currentTfIdf += termFreq * idf;
-                                 tfIdfBeforeNorm.put(linkId, currentTfIdf);
-                             }
-                         }
+                            if (!tfIdfBeforeNorm.containsKey(linkId)) {
+                                tfIdfBeforeNorm.put(linkId, termFreq * idf);
+                            } else {
+                                // update tfidf
+                                Double currentTfIdf = tfIdfBeforeNorm.get(linkId);
+                                currentTfIdf += termFreq * idf;
+                                tfIdfBeforeNorm.put(linkId, currentTfIdf);
+                            }
+                        }
 
-                         synchronized (l2Square) {
-                             if (!l2Square.containsKey(linkId)) {
+                        synchronized (l2Square) {
+                            if (!l2Square.containsKey(linkId)) {
                                 l2Square.put(linkId, termFreq * termFreq);
-                             } else {
-                                 // update l2square
-                                 Double currentL2Square = l2Square.get(linkId);
-                                 currentL2Square += termFreq * termFreq;
-                                 l2Square.put(linkId, currentL2Square);
-                             }
-                         }
+                            } else {
+                                // update l2square
+                                Double currentL2Square = l2Square.get(linkId);
+                                currentL2Square += termFreq * termFreq;
+                                l2Square.put(linkId, currentL2Square);
+                            }
+                        }
 
-                         synchronized(numSearchTerms) {
+                        synchronized (numSearchTerms) {
                             if (!numSearchTerms.containsKey(linkId)) {
                                 numSearchTerms.put(linkId, 1);
                             } else {
                                 numSearchTerms.put(linkId, numSearchTerms.get(linkId) + 1);
                             }
-                         }
+                        }
 
-                         synchronized(wordLocs) {
-                             if (!wordLocs.containsKey(linkId)) {
-                                 wordLocs.put(linkId, new HashMap<>());
-                             }
-                             if (!wordLocs.get(linkId).containsKey(searchTerm)) {
-                                 wordLocs.get(linkId).put(searchTerm, new LinkedList<>());
-                             }
-                             List<Integer> termLocs = wordLocs.get(linkId).get(searchTerm);
-                             for (String l : locs)
+                        synchronized (wordLocs) {
+                            if (!wordLocs.containsKey(linkId)) {
+                                wordLocs.put(linkId, new HashMap<>());
+                            }
+                            if (!wordLocs.get(linkId).containsKey(searchTerm)) {
+                                wordLocs.get(linkId).put(searchTerm, new LinkedList<>());
+                            }
+                            List<Integer> termLocs = wordLocs.get(linkId).get(searchTerm);
+                            for (String l : locs)
                                 termLocs.add(Integer.valueOf(l));
                          }
                          offSet = secondSeparatorIdx + valueLen + 2;
@@ -314,7 +334,6 @@ public class SearchEngine {
             }
         });
 
-
         int rank = 1;
         String tableSize = allDocs.length < MAX_SEARCH_RESUTTS ? String.valueOf(allDocs.length) : String.valueOf(MAX_SEARCH_RESUTTS);
         client.put(outputTableName, "0", "value", tableSize);
@@ -328,7 +347,7 @@ public class SearchEngine {
     }
 
     public static void registerRoutes() {
-        Server.get("/search", (req, res)->{
+        Server.get("/search", (req, res) -> {
             String encodedQuery = req.queryParams("query");
             // set up the value of starting row and end row
             int defaultOffSet = 10;
@@ -368,13 +387,13 @@ public class SearchEngine {
                 buffer.append(hashedURL + "\n");
                 buffer.append(new String(client.get("pt-docID", hashedURL, "value")) + "\n");
                 buffer.append(finalScore + "\n");
+                buffer.append(client.getRow("pt-summary", hashedURL).get("value") + "\n");
                 String value = client.getRow("pt-cleanCrawl", hashedURL).get("value");
                 String[] words = value.split(" ");
 
-
                 boolean isFirstWord = true;
                 for (int k = WINDOW_SIZE; k > 0; k--) {
-                    if (wordLoc - k >=0 ) {
+                    if (wordLoc - k >= 0) {
                         if (isFirstWord) {
                             buffer.append(words[wordLoc - k]);
 
@@ -403,11 +422,43 @@ public class SearchEngine {
             return "OK";
         });
 
-        Server.get("/", (req, res)->{
-           InputStream stream = new FileInputStream(new File("staticFiles/mainPage.html"));
-           byte[] page = stream.readAllBytes();
-           res.write(page);
-           return "OK";
+        Server.get("/", (req, res) -> {
+            InputStream stream = new FileInputStream(new File("src/staticFiles/home.html"));
+            byte[] page = stream.readAllBytes();
+            res.type("text/html");
+            res.header("Cache-Control", "public, max-age=86400");
+            res.write(page);
+            return "OK";
+        });
+        Server.get("/home.js", (req, res) -> {
+            InputStream stream = new FileInputStream(new File("src/staticFiles/home.js"));
+            byte[] page = stream.readAllBytes();
+            res.type("text/javascript");
+            res.header("Cache-Control", "public, max-age=86400");
+            res.write(page);
+            return "OK";
+        });
+        Server.get("/home.css", (req, res) -> {
+            InputStream stream = new FileInputStream(new File("src/staticFiles/home.css"));
+            byte[] page = stream.readAllBytes();
+            res.type("text/css");
+            res.header("Cache-Control", "public, max-age=86400");
+            res.write(page);
+            return "OK";
+        });
+        Server.get("/img/favicon.ico", (req, res) -> {
+            InputStream stream = new FileInputStream(new File("src/staticFiles/img/favicon.ico"));
+            byte[] page = stream.readAllBytes();
+            res.write(page);
+            res.header("Cache-Control", "public, max-age=86400");
+            return "OK";
+        });
+        Server.get("/img/favicon.png", (req, res) -> {
+            InputStream stream = new FileInputStream(new File("src/staticFiles/img/favicon.png"));
+            byte[] page = stream.readAllBytes();
+            res.header("Cache-Control", "public, max-age=86400");
+            res.write(page);
+            return "OK";
         });
     }
 

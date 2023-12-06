@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="135" height="60">
+    <defs>
+        <linearGradient id="stripe1" x1="0%" y1="0%" x2="100%" y2="0%">
+            <stop offset="0%" style="stop-color:#FF4500" />
+        </linearGradient>
+        <linearGradient id="stripe2" x1="0%" y1="0%" x2="100%" y2="0%">
+            <stop offset="0%" style="stop-color:#FF8C00" />
+        </linearGradient>
+        <linearGradient id="stripe3" x1="0%" y1="0%" x2="100%" y2="0%">
+            <stop offset="0%" style="stop-color:#FFD700" />
+        </linearGradient>
+        <linearGradient id="stripe4" x1="0%" y1="0%" x2="100%" y2="0%">
+            <stop offset="0%" style="stop-color:#00BFFF" />
+        </linearGradient>
+        <linearGradient id="stripe5" x1="0%" y1="0%" x2="100%" y2="0%">
+            <stop offset="0%" style="stop-color:#1E90FF" />
+        </linearGradient>
+    </defs>
+    <rect x="20" y="10" width="15" height="25" fill="url(#stripe1)" />
+    <rect x="40" y="18" width="15" height="30" fill="url(#stripe2)" />
+    <rect x="60" y="13" width="15" height="20" fill="url(#stripe3)" />
+    <rect x="80" y="21" width="15" height="25" fill="url(#stripe4)" />
+    <rect x="100" y="16" width="15" height="20" fill="url(#stripe5)" />
+</svg>

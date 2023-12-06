@@ -38,7 +38,7 @@ public class Worker extends cis5550.generic.Worker {
         }
 
     }
-
+    
     static synchronized Row getRow(String tableName, String rowName, boolean throwErrorIfNotExist) throws Exception {
         if (tableName.startsWith("pt-")) {
             File file = new File(storageDir + File.separator + KeyEncoder.encode(tableName) + File.separator + KeyEncoder.encode(rowName));
@@ -337,6 +337,10 @@ public class Worker extends cis5550.generic.Worker {
             }
 
             for (String tableName : allTableNames) {
+                if (tableName.equals("pt-crawl")){
+                    page = page + "<tr><td><a href=\"/view/" + tableName + "\">" + tableName + "</a></td><td>"
+                            + "xxxx" + " key(s)</td></tr>\n";
+                }
                 page = page + "<tr><td><a href=\"/view/" + tableName + "\">" + tableName + "</a></td><td>" + tableSize(tableName) + " key(s)</td></tr>\n";
             }
 

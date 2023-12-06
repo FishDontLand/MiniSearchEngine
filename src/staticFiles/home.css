@@ -1,0 +1,161 @@
+body {
+    font-family: Arial, sans-serif;
+    background-color: #212121;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    height: 100vh;
+    flex-direction: column;
+}
+
+#search-container {
+    margin: 0;
+    padding: 0;
+    display: flex;
+    background-color: #212121;
+    align-items: center;
+    flex-direction: column;
+    position: fixed;
+    left: 0;
+    right: 0;
+    margin: auto;
+    z-index: 999;
+}
+
+#west-coast-search-logo {
+    margin-bottom: 20px;
+    margin-left: 30px;
+    margin-right: 20px;
+}
+
+#search-bar-container {
+    text-align: center;
+    display: flex;
+    width: 560px;
+    min-width: 430px;
+}
+
+#search-input {
+    flex: 1;
+    padding: 10px;
+    font-size: 16px;
+    border-radius: 24px 0 0 24px;
+    background-color: #212121;
+    color: white;
+    border: 0.5px solid #545454;
+    outline: none;
+    border-right: none;
+    text-indent: 16px
+}
+
+#search-button {
+    display: flex;
+    align-items: center;
+    background-color: #212121;
+    border: none;
+    border-radius: 0 24px 24px 0;
+    cursor: pointer;
+    font-size: 16px;
+    border: 0.5px solid #545454;
+    outline: none;
+    border-left: none;
+}
+
+.focused-search-bar-container {
+    border-color: #2d7795 !important;
+    background: #1b343e !important;
+}
+
+.svg-icon.search-icon {
+    display: inline-block;
+    width: 30px;
+    height: 30px;
+
+    &:focus,
+    &:hover {
+        .search-path {
+            stroke: #2d7795;
+        }
+    }
+
+    &:active {
+        .search-path {
+            stroke: #299ecc;
+        }
+    }
+}
+
+#search-bar-container:hover #search-input,
+#search-bar-container:hover #search-button {
+    border-color: #2d7795;
+}
+
+#disclaimer-section {
+    background-color: #1a1a1a;
+    color: #848F91;
+    padding: 10px;
+    position: fixed;
+    bottom: 0;
+    left: 0;
+    width: 100%;
+    text-align: center;
+}
+
+#search-results {
+    height: 80%;
+    min-height: 200px;
+    max-width: 600px;
+    min-width: 600px;
+    left: 195px;
+    top: 100px;
+    padding: 10px 0px;
+    position: absolute;
+}
+
+.search-result {
+    padding-bottom: 30px;
+    display: flex;
+    flex-direction: column;
+}
+
+a.search-result-title {
+    color: #8AB4F8;
+    text-decoration: none;
+    padding: 5px 0 5px 0;
+    font-size: 20px;
+}
+
+a.search-result-title:hover {
+    text-decoration: underline;
+}
+
+a.search-result-title:visited {
+    color: #d8b3f8;
+}
+
+a.search-result-domain {
+    color: #e8eaed;
+    text-decoration: none;
+    font-size: 12px;
+}
+
+p.search-result-summary {
+    color: #bdc1c6;
+    margin: 0;
+    font-size: 14px;
+}
+
+#back-to-top {
+    display: none;
+    position: fixed;
+    bottom: 60px;
+    right: 20px;
+    background-color: #0656ac;
+    color: #fff;
+    border: none;
+    border-radius: 5px;
+    padding: 10px 15px;
+    cursor: pointer;
+}
