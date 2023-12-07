@@ -70,12 +70,12 @@ $(document).ready(function () {
         results.forEach(function (result) {
             const url = result.url;
             const text = result.text;
-            const score = result.score.split(" ")[0];
+            const score = result.score.split(" ")[0].slice(0, 11);;
             const title = result.title ? result.title : result.url;
 
             const resultDiv = $("<div>").addClass("search-result");
             const domainElement = $("<a>").attr("href", url).text(truncateString(formatUrl(url), 60)).addClass("search-result-domain")
-            const urlElement = $("<a>").attr("href", url).text(truncateString(`${removeHtmlTags(title)} - ${score}`, 60)).addClass("search-result-title");
+            const urlElement = $("<a>").attr("href", url).text(`${truncateString(removeHtmlTags(title), 50)} - ${score}`).addClass("search-result-title");
             const summaryElement = $("<p>").text(truncateString(text, 175)).addClass("search-result-summary");
 
             resultDiv.append(domainElement, urlElement, summaryElement);
