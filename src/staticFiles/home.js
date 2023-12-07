@@ -133,8 +133,20 @@ $(document).ready(function () {
                 success: function (data) {
                     // console.log('GET request successful:\n' + data);
                     const lines = data.trim().split(/\r?\n/);
+                    // console.log(lines.length);
+                    let ifSpellCheck = lines.length % 5 === 1;
+                    if (ifSpellCheck && sr === 1) {
+                        let recommendation = lines[0].split(",");
+                        let alertMsg = "Did you mean:\n\n";
+                        for (let index = 0; index < recommendation.length; index += 2) {
+                            alertMsg += ("Original Term: " + recommendation[index] + "  ->  Suggestion: " + recommendation[index+1] ).trim() + "\n"; 
+                        }
+                        alertMsg += "\n";
+                        alertMsg += "Press OK to continue.";
+                        alert(alertMsg);
+                    }
                     let result = [];
-                    for (let index = 0; index < lines.length - 4; index += 5) {
+                    for (let index = ifSpellCheck % 5; index < lines.length - 4; index += 5) {
                         result.push({
                             url: lines[index + 1],
                             title: lines[index + 3],

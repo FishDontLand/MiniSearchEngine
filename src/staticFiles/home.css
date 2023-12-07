@@ -158,4 +158,5 @@ p.search-result-summary {
     border-radius: 5px;
     padding: 10px 15px;
     cursor: pointer;
+    z-index: 999;
 }

@@ -66,7 +66,9 @@ public class SearchEngine {
         List<Thread> threadList = new LinkedList<>();
         HashMap<String, String> validSearchTerms = new HashMap<>();
         int origSearchLen = 0;
-
+        String spellCheckString = "";
+        String originalSearchTerm;
+        String stemmedSearchTerm;
         for (String s : searchTerms) {
             String origSearchTerm = s;
             if (s.isEmpty())
@@ -82,8 +84,9 @@ public class SearchEngine {
 
             stemmer.add(s.toCharArray(), s.length());
             stemmer.stem();
-            s = stemmer.toString();
-            int index = Collections.binarySearch(wordList, s);
+            originalSearchTerm = s;
+            stemmedSearchTerm = stemmer.toString();
+            int index = Collections.binarySearch(wordList, stemmedSearchTerm);
             if (index < 0) {
                 index = -(index + 1);
             }
@@ -93,6 +96,13 @@ public class SearchEngine {
             }
 
             s = wordList.get(index);
+
+            if (!stemmedSearchTerm.equals(s)) {
+                if (spellCheckString.length() != 0) {
+                    spellCheckString += ",";
+                }
+                spellCheckString += originalSearchTerm + "," + s;
+            }
 
             System.out.println("valid search term " + s);
 
@@ -349,6 +359,7 @@ public class SearchEngine {
             client.put(outputTableName, String.valueOf(rank), "value", doc + "," + scoreDeompose.get(doc) + "," + locToDisplay.get(doc));
             rank ++;
         }
+        client.put(outputTableName, "-1", "value", spellCheckString);
         return outputTableName;
     }
 
@@ -382,8 +393,9 @@ public class SearchEngine {
             }
 
             StringBuffer buffer = new StringBuffer();
+            buffer.append(client.getRow(outputTable, "-1").get("value"));
             for (int i = startRow; i <= endRow; i++) {
-                if (i > startRow)
+                if (buffer.length() != 0)
                     buffer.append("\n");
                 Row entry = client.getRow(outputTable, String.valueOf(i));
                 String[] urlRankAndWordLocs = entry.get("value").split(",");
@@ -397,7 +409,7 @@ public class SearchEngine {
                 if (titleRow == null) {
                     buffer.append("no title\n");
                 } else {
-                    buffer.append(titleRow.get("value") + "\n");
+                    buffer.append(titleRow.get("value").replaceAll("[^a-zA-Z0-9\\p{P}]", " ") + "\n");
                 }
 
                 String value = client.getRow("pt-cleanCrawl", hashedURL).get("value");
@@ -407,11 +419,11 @@ public class SearchEngine {
                 for (int k = WINDOW_SIZE; k > 0; k--) {
                     if (wordLoc - k >= 0) {
                         if (isFirstWord) {
-                            buffer.append(words[wordLoc - k]);
+                            buffer.append(words[wordLoc - k].replaceAll("[^a-zA-Z0-9\\p{P}]", " "));
 
                              isFirstWord = false;
                         } else {
-                            buffer.append(" " + words[wordLoc - k]);
+                            buffer.append(" " + words[wordLoc - k].replaceAll("[^a-zA-Z0-9\\p{P}]", " "));
                         }
                     }
                 }
