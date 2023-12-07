@@ -1,31 +1,217 @@
 West-Coast readme file
 
-Run Search Engine:
-Step1: run a kvs coordinator, kvs Worker, flame Coordinator, and flame Worker.
+To run search engine:
+- Step1: run a kvs coordinator, kvs Worker, flame Coordinator (opitonal), and flame Worker (optional).
+  - To run these services in `vscode`, first install `vscode` `Extension Pack for Java`
+  - Create a `Launch.json` file and paste the following content:
+```
+{
+    // Use IntelliSense to learn about possible attributes.
+    // Hover to view descriptions of existing attributes.
+    // For more information, visit: https://go.microsoft.com/fwlink/?linkid=830387
+    "version": "0.2.0",
+    "configurations": [
+        {
+            "type": "java",
+            "name": "DocShuffle",
+            "request": "launch",
+            "mainClass": "auxiliary.DocShuffle",
+            "projectName": "23fa-CIS5550-West-Coast_c80be124"
+        },
+        {
+            "type": "java",
+            "name": "flame_coordinator",
+            "request": "launch",
+            "mainClass": "cis5550.flame.Coordinator",
+            "projectName": "23fa-CIS5550-West-Coast_c80be124",
+            "args": "9000 localhost:8000"
+        },
+        {
+            "type": "java",
+            "name": "flame_worker1",
+            "request": "launch",
+            "mainClass": "cis5550.flame.Worker",
+            "projectName": "23fa-CIS5550-West-Coast_c80be124",
+            "args": "9001 localhost:9000"
+        },
+        {
+            "type": "java",
+            "name": "flame_worker2",
+            "request": "launch",
+            "mainClass": "cis5550.flame.Worker",
+            "projectName": "23fa-CIS5550-West-Coast_c80be124",
+            "args": "9002 localhost:9000"
+        },
+        {
+            "type": "java",
+            "name": "flame_worker3",
+            "request": "launch",
+            "mainClass": "cis5550.flame.Worker",
+            "projectName": "23fa-CIS5550-West-Coast_c80be124",
+            "args": "9003 localhost:9000"
+        },
+        {
+            "type": "java",
+            "name": "flame_worker4",
+            "request": "launch",
+            "mainClass": "cis5550.flame.Worker",
+            "projectName": "23fa-CIS5550-West-Coast_c80be124",
+            "args": "9004 localhost:9000"
+        },
+        {
+            "type": "java",
+            "name": "flame_worker5",
+            "request": "launch",
+            "mainClass": "cis5550.flame.Worker",
+            "projectName": "23fa-CIS5550-West-Coast_c80be124",
+            "args": "9005 localhost:9000"
+        },
+        {
+            "type": "java",
+            "name": "kvs_coordinator",
+            "request": "launch",
+            "mainClass": "cis5550.kvs.Coordinator",
+            "projectName": "23fa-CIS5550-West-Coast_c80be124",
+            "args": "8000"
+        },
+        {
+            "type": "java",
+            "name": "kvs_my_worker1",
+            "request": "launch",
+            "mainClass": "cis5550.kvs.Worker",
+            "projectName": "23fa-CIS5550-West-Coast_c80be124",
+            "args": "8001 worker1 localhost:8000"
+        },
+        {
+            "type": "java",
+            "name": "kvs_my_worker2",
+            "request": "launch",
+            "mainClass": "cis5550.kvs.Worker",
+            "projectName": "23fa-CIS5550-West-Coast_c80be124",
+            "args": "8002 worker2 localhost:8000"
+        },
+        {
+            "type": "java",
+            "name": "kvs_my_worker3",
+            "request": "launch",
+            "mainClass": "cis5550.kvs.Worker",
+            "projectName": "23fa-CIS5550-West-Coast_c80be124",
+            "args": "8003 worker3 localhost:8000"
+        },
+        {
+            "type": "java",
+            "name": "kvs_my_worker4",
+            "request": "launch",
+            "mainClass": "cis5550.kvs.Worker",
+            "projectName": "23fa-CIS5550-West-Coast_c80be124",
+            "args": "8004 worker4 localhost:8000"
+        },
+        {
+            "type": "java",
+            "name": "kvs_my_worker5",
+            "request": "launch",
+            "mainClass": "cis5550.kvs.Worker",
+            "projectName": "23fa-CIS5550-West-Coast_c80be124",
+            "args": "8005 worker5 localhost:8000"
+        },
+        {
+            "type": "java",
+            "name": "kvs_my_worker6",
+            "request": "launch",
+            "mainClass": "cis5550.kvs.Worker",
+            "projectName": "23fa-CIS5550-West-Coast_c80be124",
+            "args": "8006 worker6 localhost:8000"
+        },
+        {
+            "type": "java",
+            "name": "kvs_my_worker7",
+            "request": "launch",
+            "mainClass": "cis5550.kvs.Worker",
+            "projectName": "23fa-CIS5550-West-Coast_c80be124",
+            "args": "8007 worker7 localhost:8000"
+        },
+        {
+            "type": "java",
+            "name": "kvs_my_worker8",
+            "request": "launch",
+            "mainClass": "cis5550.kvs.Worker",
+            "projectName": "23fa-CIS5550-West-Coast_c80be124",
+            "args": "8008 worker8 localhost:8000"
+        },
+        {
+            "type": "java",
+            "name": "WikiProcessing",
+            "request": "launch",
+            "mainClass": "wiki.WikiProcessor",
+            "projectName": "23fa-CIS5550-West-Coast_c80be124"
+        },
+        {
+            "type": "java",
+            "name": "FlameSubmit",
+            "request": "launch",
+            "mainClass": "cis5550.flame.FlameSubmit",
+            "projectName": "23fa-CIS5550-West-Coast_c80be124",
+            "args": "localhost:9000 /Users/atlasquan/Desktop/project/23fa-CIS5550-West-Coast/src/indexer.jar cis5550.jobs.Indexer"
+        },
+        {
+            "type": "java",
+            "name": "search_engine",
+            "request": "launch",
+            "mainClass": "cis5550.search.SearchEngine",
+            "projectName": "23fa-CIS5550-West-Coast_c80be124",
+            "args": "80 localhost:8000"
+        }
+    ],
+    "compounds": [
+        {
+            "name": "run_all",
+            "configurations": [
+                // "flame_coordinator",
+                // "flame_worker1",
+                // "flame_worker2",
+                // "flame_worker3",
+                // "flame_worker4",
+                // "flame_worker5",
+                // "kvs_coordinator",
+                // "kvs_my_worker1",
+                // "kvs_my_worker2",
+                // "kvs_my_worker3",
+                // "kvs_my_worker4",
+                // "kvs_my_worker5",
+                "kvs_my_worker6",
+                "kvs_my_worker7",
+                "kvs_my_worker8",
+                // "SearchEngine",
+            ],
+            // "preLaunchTask": "${defaultBuildTask}",
+            "stopAll": true
+        }
+    ]
+}
+  - Run `kvs_coordinator`
+  - Run `run_all`
+  - Run `search_engine`, it will start to run the engine service, but will take 1~10 minutes to load the bag of words in memory.
 
-Step2: Copy all the data under 23fa-CIS5550-West-Coast/data to the working directory
-of the kvs worker.
-
-Step3: run 23fa-CIS5550-West-Coast/src/cis5550/search/SearchEngine. The app takes in 2 arguments, the first one is the
- port to run the app, and the second one is the address of the KVS coordinator
-
-Step4: Assume that the search engine is running on port 8010 on the local machine. In browser, type in
-localhost:8010/search?query=and+bad (please make sure the query is encrypted by the Java function URLEncoder.encode or
-any equivalent). The browser will receive a list or results separated by line breaker. The response body will look like
-the following:
-
+```
+- Step2: Visit localhost and start searching. The browser will receive a list or results separated by line breaker. The response body will look like the following:
+```
+X1,Y1,X2,Y2 // note this line is optional, only appears when search suggestion is triggered
 hashedlink1
 link1
 score1
-some content
+title1
+some content1
 hashedlink2
 link2
 score2
-some content
+title2
+some content2
 hashedlink3
 link3
 score3
-some content
+title3
+some content3
+```
 ...
 
 Please note that the content is encrypted by URLEncoder.encode as well, because the content its self may contain line
