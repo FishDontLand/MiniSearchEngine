@@ -32,17 +32,17 @@ public class SearchEngine {
         Server.port(80);
         // Server.staticFiles.location("staticFiles");
 
-//        long start = System.currentTimeMillis();
-//         Iterator<Row> itr = client.scanName("pt-invertindex");
-//         while (itr.hasNext()) {
-//             Row currentRow = itr.next();
-//             wordList.add(currentRow.key());
-//         }
-//         long end = System.currentTimeMillis();
-//         System.out.println("time elapsed: " + (end - start));
-//         System.out.println("total words: " + wordList.size());
-//         System.out.println("cache finished");
-//         Collections.sort(wordList);
+        long start = System.currentTimeMillis();
+         Iterator<Row> itr = client.scanName("pt-invertindex");
+         while (itr.hasNext()) {
+             Row currentRow = itr.next();
+             wordList.add(currentRow.key());
+         }
+         long end = System.currentTimeMillis();
+         System.out.println("time elapsed: " + (end - start));
+         System.out.println("total words: " + wordList.size());
+         System.out.println("cache finished");
+         Collections.sort(wordList);
         registerRoutes();
     }
 
@@ -82,18 +82,18 @@ public class SearchEngine {
             stemmer.add(s.toCharArray(), s.length());
             stemmer.stem();
             s = stemmer.toString();
-//            int index = Collections.binarySearch(wordList, s);
-//            if (index < 0) {
-//                index = -(index + 1);
-//            }
-//
-//            if (index > wordList.size() - 1) {
-//                index = wordList.size() - 1;
-//            }
-//
-//            s = wordList.get(index);
-//
-//            System.out.println("valid search term " + s);
+            int index = Collections.binarySearch(wordList, s);
+            if (index < 0) {
+                index = -(index + 1);
+            }
+
+            if (index > wordList.size() - 1) {
+                index = wordList.size() - 1;
+            }
+
+            s = wordList.get(index);
+
+            System.out.println("valid search term " + s);
 
             final String searchTerm = s;
             validSearchTerms.put(s, searchTerm);
