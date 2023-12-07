@@ -106,7 +106,7 @@ public class SearchEngine {
                     int maxNumDigit = 20;
 
                     try {
-                        content = client.getTrunc("pt-invertIndex", searchTerm, MAX_CHARS, maxNumDigit);
+                        content = client.getTrunc("pt-invertindex", searchTerm, MAX_CHARS, maxNumDigit);
                     } catch (Exception e) {
                         System.out.println("failed to extract the word " + searchTerm);
                         return;
@@ -345,7 +345,7 @@ public class SearchEngine {
         for (String doc : allDocs) {
             if (rank == MAX_SEARCH_RESUTTS)
                 break;
-            client.put(outputTableName, formatRank(rank), "value", doc + "," + scoreDeompose.get(doc) + "," + locToDisplay.get(doc));
+            client.put(outputTableName, String.valueOf(rank), "value", doc + "," + scoreDeompose.get(doc) + "," + locToDisplay.get(doc));
             rank ++;
         }
         return outputTableName;
@@ -384,7 +384,7 @@ public class SearchEngine {
             for (int i = startRow; i <= endRow; i++) {
                 if (i > startRow)
                     buffer.append("\n");
-                Row entry = client.getRow(outputTable, formatRank(i));
+                Row entry = client.getRow(outputTable, String.valueOf(i));
                 String[] urlRankAndWordLocs = entry.get("value").split(",");
                 String hashedURL = urlRankAndWordLocs[0];
                 String finalScore = urlRankAndWordLocs[1];
@@ -392,7 +392,13 @@ public class SearchEngine {
                 buffer.append(hashedURL + "\n");
                 buffer.append(new String(client.get("pt-docID", hashedURL, "value")) + "\n");
                 buffer.append(finalScore + "\n");
-                buffer.append(client.getRow("pt-summary", hashedURL).get("value") + "\n");
+                Row titleRow = client.getRow("pt-summary", hashedURL);
+                if (titleRow == null) {
+                    buffer.append("no title\n");
+                } else {
+                    buffer.append(titleRow.get("value") + "\n");
+                }
+
                 String value = client.getRow("pt-cleanCrawl", hashedURL).get("value");
                 String[] words = value.split(" ");
 
@@ -466,15 +472,4 @@ public class SearchEngine {
             return "OK";
         });
     }
-
-    private static String formatRank(int rank) {
-        String rankStr = Integer.toBinaryString(rank);
-        long maxLen = Math.round(Math.log(MAX_SEARCH_RESUTTS) / Math.log(2));
-        String prefix = "";
-        for (int i = rankStr.length(); i <= maxLen; i++) {
-            prefix += "0";
-        }
-        return prefix + rankStr;
-    }
-
 }
