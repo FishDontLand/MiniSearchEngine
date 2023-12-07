@@ -212,7 +212,3 @@ score3
 title3
 some content3
 ```
-...
-
-Please note that the content is encrypted by URLEncoder.encode as well, because the content its self may contain line
-breakers.
