@@ -23,7 +23,7 @@ public class SearchEngine {
      static public List<String> wordList = new ArrayList<String>();
 
     private static double corpusSize;
-    private static int MAX_CHARS = 200000;
+    private static int MAX_CHARS = 1000000;
     public static void main(String[] args) throws IOException {
         int portNum = Integer.valueOf(args[0]);
         client = new KVSClient(args[1]);
@@ -68,6 +68,7 @@ public class SearchEngine {
         int origSearchLen = 0;
 
         for (String s : searchTerms) {
+            String origSearchTerm = s;
             if (s.isEmpty())
                 continue;
             origSearchLen++;
@@ -96,7 +97,7 @@ public class SearchEngine {
             System.out.println("valid search term " + s);
 
             final String searchTerm = s;
-            validSearchTerms.put(s, searchTerm);
+            validSearchTerms.put(origSearchTerm, searchTerm);
 
 
             Thread newThread = new Thread("search for word " + s) {
@@ -227,8 +228,8 @@ public class SearchEngine {
 
         for (int i = 0; i < searchTerms.length; i++) {
             String term1 = searchTerms[i];
-                if (!validSearchTerms.containsKey(term1))
-                    continue;
+            if (!validSearchTerms.containsKey(term1))
+                continue;
             for (int j = 0; j < searchTerms.length; j++) {
                 String term2 = searchTerms[j];
                 if (!validSearchTerms.containsKey(term2))
@@ -308,7 +309,7 @@ public class SearchEngine {
             double maxPageRankContribution = Math.log(allPageRanks.get(linkId));
             if (maxPageRankContribution > 3)
                 maxPageRankContribution = 3;
-            double searchTermContribution = (5 + bonus) * Math.log(1 + (double) bestScore / validSearchTerms.size());
+            double searchTermContribution = (15 + bonus) * Math.log(1 + (double) bestScore / validSearchTerms.size());
             double tfIdfContribution = Math.log(tfIdfBeforeNorm.get(linkId)) - 0.5 * Math.log(l2Square.get(linkId));
             double searchFreqContribution = 0.5 * Math.log(numSearchTerms.get(linkId));
 
