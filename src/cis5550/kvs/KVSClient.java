@@ -67,7 +67,7 @@ public class KVSClient implements KVS {
     String tableName;
     Vector<String> ranges;
 
-    KVSIterator(String tableNameArg, String startRowArg, String endRowExclusiveArg) throws IOException {
+    KVSIterator(String tableNameArg, String startRowArg, String endRowExclusiveArg, boolean nameOnly) throws IOException {
       in = null;
       currentRangeIndex = 0;
       atEnd = false;
@@ -76,7 +76,7 @@ public class KVSClient implements KVS {
       startRow = startRowArg;
       ranges = new Vector<String>();
       if ((startRowArg == null) || (startRowArg.compareTo(getWorkerID(0)) < 0)) {
-        String url = getURL(tableNameArg, numWorkers()-1, startRowArg, ((endRowExclusiveArg != null) && (endRowExclusiveArg.compareTo(getWorkerID(0))<0)) ? endRowExclusiveArg : getWorkerID(0));
+        String url = getURL(tableNameArg, numWorkers()-1, startRowArg, ((endRowExclusiveArg != null) && (endRowExclusiveArg.compareTo(getWorkerID(0))<0)) ? endRowExclusiveArg : getWorkerID(0), nameOnly);
         ranges.add(url);
       }
       for (int i=0; i<numWorkers(); i++) {
@@ -84,7 +84,7 @@ public class KVSClient implements KVS {
           if ((endRowExclusiveArg == null) || (endRowExclusiveArg.compareTo(getWorkerID(i)) > 0)) {
             boolean useActualStartRow = (startRowArg != null) && (startRowArg.compareTo(getWorkerID(i))>0);
             boolean useActualEndRow = (endRowExclusiveArg != null) && ((i==(numWorkers()-1)) || (endRowExclusiveArg.compareTo(getWorkerID(i+1))<0));
-            String url = getURL(tableNameArg, i, useActualStartRow ? startRowArg : getWorkerID(i), useActualEndRow ? endRowExclusiveArg : ((i<numWorkers()-1) ? getWorkerID(i+1) : null));
+            String url = getURL(tableNameArg, i, useActualStartRow ? startRowArg : getWorkerID(i), useActualEndRow ? endRowExclusiveArg : ((i<numWorkers()-1) ? getWorkerID(i+1) : null), nameOnly);
             ranges.add(url);
           }
         }
@@ -93,13 +93,16 @@ public class KVSClient implements KVS {
       openConnectionAndFill();
     }
 
-    protected String getURL(String tableNameArg, int workerIndexArg, String startRowArg, String endRowExclusiveArg) throws IOException {
+    protected String getURL(String tableNameArg, int workerIndexArg, String startRowArg, String endRowExclusiveArg, boolean nameOnly) throws IOException {
       String params = "";
       if (startRowArg != null)
         params = "startRow="+startRowArg;
       if (endRowExclusiveArg != null)
         params = (params.equals("") ? "" : (params+"&"))+"endRowExclusive="+endRowExclusiveArg;
-      return "http://"+getWorkerAddress(workerIndexArg)+"/data/"+tableNameArg+(params.equals("") ? "" : "?"+params);
+      if (nameOnly)
+        return "http://"+getWorkerAddress(workerIndexArg)+"/RowNamesOnly/"+tableNameArg+(params.equals("") ? "" : "?"+params);
+      else
+        return "http://"+getWorkerAddress(workerIndexArg)+"/data/"+tableNameArg+(params.equals("") ? "" : "?"+params);
     }
 
     void openConnectionAndFill() {
@@ -409,7 +412,13 @@ public class KVSClient implements KVS {
     if (!haveWorkers)
       downloadWorkers();
 
-    return new KVSIterator(tableName, startRow, endRowExclusive);
+    return new KVSIterator(tableName, startRow, endRowExclusive, false);
+  }
+
+  public Iterator<Row> scanName(String tableName) throws FileNotFoundException, IOException {
+    if (!haveWorkers)
+      downloadWorkers();
+    return new KVSIterator(tableName, null, null, true);
   }
 
   public static void main(String args[]) throws Exception {

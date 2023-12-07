@@ -20,7 +20,7 @@ public class SearchEngine {
     private static KVSClient client;
 
     private static Set<String> blackList = new HashSet<>(Arrays.asList(Indexer.blackList));
-    // static public List<String> wordList = new ArrayList<String>();
+     static public List<String> wordList = new ArrayList<String>();
 
     private static double corpusSize;
     private static int MAX_CHARS = 200000;
@@ -32,12 +32,17 @@ public class SearchEngine {
         Server.port(80);
         // Server.staticFiles.location("staticFiles");
 
-        // Iterator<Row> itr = client.scan("pt-invertindex");
-        // while (itr.hasNext()) {
-        //     Row currentRow = itr.next();
-        //     wordList.add(currentRow.key());
-        // }
-        // Collections.sort(wordList);
+//        long start = System.currentTimeMillis();
+//         Iterator<Row> itr = client.scanName("pt-invertindex");
+//         while (itr.hasNext()) {
+//             Row currentRow = itr.next();
+//             wordList.add(currentRow.key());
+//         }
+//         long end = System.currentTimeMillis();
+//         System.out.println("time elapsed: " + (end - start));
+//         System.out.println("total words: " + wordList.size());
+//         System.out.println("cache finished");
+//         Collections.sort(wordList);
         registerRoutes();
     }
 
@@ -61,6 +66,7 @@ public class SearchEngine {
         List<Thread> threadList = new LinkedList<>();
         HashMap<String, String> validSearchTerms = new HashMap<>();
         int origSearchLen = 0;
+
         for (String s : searchTerms) {
             if (s.isEmpty())
                 continue;
@@ -68,16 +74,6 @@ public class SearchEngine {
             if (blackList.contains(s))
                 continue;
 
-            // int index = 0;
-            // if (wordList.contains(s)) {
-            //     index = wordList.indexOf(s);
-            // } else {
-            //     index = -1 * ((Collections.binarySearch(wordList, s))) - 1;
-            // }
-            // if (index > wordList.size() - 1) {
-            //     index = wordList.size() - 1;
-            // }
-            // System.out.println(wordList.get(index));
             counter ++;
             if (counter == MAX_SEARCH_TERM)
                 break;
@@ -85,8 +81,24 @@ public class SearchEngine {
 
             stemmer.add(s.toCharArray(), s.length());
             stemmer.stem();
-            final String searchTerm = stemmer.toString();
+            s = stemmer.toString();
+//            int index = Collections.binarySearch(wordList, s);
+//            if (index < 0) {
+//                index = -(index + 1);
+//            }
+//
+//            if (index > wordList.size() - 1) {
+//                index = wordList.size() - 1;
+//            }
+//
+//            s = wordList.get(index);
+//
+//            System.out.println("valid search term " + s);
+
+            final String searchTerm = s;
             validSearchTerms.put(s, searchTerm);
+
+
             Thread newThread = new Thread("search for word " + s) {
                 public void run() {
                     // TODO: getting all the rows can be parallelized
@@ -106,31 +118,24 @@ public class SearchEngine {
 
                     String allInfo = new String(content);
                     String documentFreqStr = null;
-                    boolean mightBeTruncated = false;
+                    String contentStr = new String(content);
+                    int startOfCol = contentStr.indexOf(" ") + 1;
                     if (content.length < MAX_CHARS) {
-                        try {
-                            Row r = Row.readFrom(new ByteArrayInputStream(content));
-                            allInfo = r.get("acc");
-                            documentFreqStr = r.get("aggVal");
-                        } catch (Exception e){
-                            System.out.println("failed to extract the word " + searchTerm);
-                            return;
-                        }
+                        int idx = allInfo.lastIndexOf("value");
+                        allInfo = allInfo.substring(startOfCol, idx);
+                        documentFreqStr = contentStr.substring(idx);
                     } else {
-                        mightBeTruncated = true;
-                        String contentStr = new String(content);
-                        int startOfCol = contentStr.indexOf(" ") + 1;
                         allInfo = allInfo.substring(startOfCol, allInfo.length() - maxNumDigit);
                         documentFreqStr = contentStr.substring(contentStr.length() - maxNumDigit);
-                        int stopLoc = -1;
-                        for (stopLoc = documentFreqStr.length() - 2; stopLoc >=0; stopLoc--) {
-                            char c = documentFreqStr.charAt(stopLoc);
-                            if ( (c - '0' < 0 || c - '9' > 0) && c != '.') {
-                                break;
-                            }
-                        }
-                        documentFreqStr = documentFreqStr.substring(stopLoc);
                     }
+                    int stopLoc = -1;
+                    for (stopLoc = documentFreqStr.length() - 2; stopLoc >=0; stopLoc--) {
+                        char c = documentFreqStr.charAt(stopLoc);
+                        if ( (c - '0' < 0 || c - '9' > 0) && c != '.') {
+                            break;
+                        }
+                    }
+                    documentFreqStr = documentFreqStr.substring(stopLoc);
 
                     double documentFreq = Double.valueOf(documentFreqStr);
 

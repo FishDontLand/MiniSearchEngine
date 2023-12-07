@@ -509,6 +509,35 @@ public class Worker extends cis5550.generic.Worker {
             }
         });
 
+        Server.get("/RowNamesOnly/:table/", (req, res)->{
+           String tableName = req.params("table");
+            String startRow = req.queryParams("startRow");
+            String endRowExclusive = req.queryParams("endRowExclusive");
+           byte[] separator = new byte[]{10};
+           if (!tableName.startsWith("pt-")) {
+               res.status(404, "not supported for in memory tables");
+               return "Table '" + tableName + "' not found";
+           }
+
+            File f = new File(storageDir + File.separator + KeyEncoder.encode(tableName));
+           if (!f.exists()) {
+               res.status(404, "Not found");
+               return "Table '" + tableName + "' not found";
+           }
+
+            File[] allRows = f.listFiles();
+            for (File rowFile : allRows) {
+                String rowName = rowFile.getName();
+                if ((startRow == null || startRow.compareTo(rowName) <= 0) && (endRowExclusive == null || endRowExclusive.compareTo(rowName) > 0)) {
+                    Row r = new Row(rowName);
+                    r.put("v", "");
+                    res.write(r.toByteArray());
+                    res.write(separator);
+                }
+            }
+            return null;
+        });
+
         Server.get("/data/:table/", (req, res) -> {
             String tableName = req.params("table");
             String startRow = req.queryParams("startRow");
@@ -576,9 +605,14 @@ public class Worker extends cis5550.generic.Worker {
                             } else {
                                 output = new byte[leftLimit+ rightLimit];
                             }
-                            randAccessFile.read(output, 0, leftLimit);
-                            randAccessFile.seek(fileLen - rightLimit);
-                            randAccessFile.read(output, leftLimit, rightLimit);
+                            if (leftLimit >= fileLen) {
+                                randAccessFile.read(output, 0, fileLen);
+                            } else {
+                                randAccessFile.read(output, 0, leftLimit);
+                                randAccessFile.seek(fileLen - rightLimit);
+                                randAccessFile.read(output, leftLimit, rightLimit);
+                            }
+
                             res.bodyAsBytes(output);
                         }
                     } else {

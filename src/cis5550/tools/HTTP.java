@@ -95,14 +95,15 @@ public class HTTP {
         synchronized(cachedConnections) {
           if (cachedConnections.get(serverID).size() > 0)
             sock = cachedConnections.get(serverID).remove(0);
-            sock.setTcpNoDelay(true);
         }
         if (sock != null)
           usingCached = true;
       }
-      if (sock == null)
+      if (sock == null) {
         sock = openSocket(protocol, host, port);
         sock.setTcpNoDelay(true);
+      }
+
       if (sock == null)
         throw new IOException("Cannot connect to server "+host+":"+port);
 
